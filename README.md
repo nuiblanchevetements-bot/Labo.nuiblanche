@@ -1,1 +1,14 @@
 # Labo.nuiblanche
+
+App de mostrador de nuiblanche reorganizada en módulos, en un solo `index.html` (ES5, pensada para iPad).
+
+- **1.1 Stock**: nuevo artículo, stock disponible y artículos.
+- **1.2 Ventas**: Mostrador (venta), informes, resumen de hoy, movimientos de hoy y cierre de caja.
+- **1.3 Laboratorio**: materias primas (Pana, Borrego, Cintas… con su unidad; m2 con largo × ancho), productos con su coste y calculadora de escenarios. Fabricar un producto crea las piezas en Stock y descuenta las materias primas.
+- **Ajustes**: copia de seguridad (descarga versión 3; carga copias versión 2 y 3), PIN e instalación en el iPad.
+
+## Datos
+
+Abierta como página normal (por ejemplo con GitHub Pages), la app guarda los datos solo en el navegador del dispositivo, en un almacén propio llamado `labo-nuiblanche`. No lee ni modifica los datos del Mostrador del iPad (`mostrador-tienda`), aunque las dos se sirvan desde la misma dirección.
+
+Para pasar los artículos de la app antigua: en la app antigua, Ajustes → Descargar copia de seguridad; en esta, Ajustes → Cargar copia de seguridad.
