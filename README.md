@@ -12,3 +12,7 @@ App de mostrador de nuiblanche reorganizada en módulos, en un solo `index.html`
 Abierta como página normal (por ejemplo con GitHub Pages), la app guarda los datos solo en el navegador del dispositivo, en un almacén propio llamado `labo-nuiblanche`. No lee ni modifica los datos del Mostrador del iPad (`mostrador-tienda`), aunque las dos se sirvan desde la misma dirección.
 
 Para pasar los artículos de la app antigua: en la app antigua, Ajustes → Descargar copia de seguridad; en esta, Ajustes → Cargar copia de seguridad.
+
+## Instalarla en el móvil
+
+Con GitHub Pages activado, abre `https://nuiblanchevetements-bot.github.io/Labo.nuiblanche/` en Chrome, toca el menú ⋮ y elige **Instalar aplicación** (o **Añadir a pantalla de inicio**). Se instala como **nuiblanche** con el icono del ojo y la montaña, se abre a pantalla completa y funciona sin conexión (`manifest.json`, iconos `icon-*.png` y `sw.js`).

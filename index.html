@@ -4,8 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Mostrador">
-<title>Mostrador de tienda</title>
+<meta name="apple-mobile-web-app-title" content="nuiblanche">
+<meta name="application-name" content="nuiblanche">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon.png">
+<title>nuiblanche</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -355,9 +360,7 @@ tfoot td{font-weight:700}
       modo=ok?'local':'memoria';listo=true;if(pin)S.bloqueado=true;
       try{
         if(window.top===window){
-          var m=document.createElement('link');m.rel='manifest';m.href='manifest.json';document.head.appendChild(m);
-          var ic=document.createElement('link');ic.rel='apple-touch-icon';ic.href='icon.png';document.head.appendChild(ic);
-          if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js')['catch'](function(){});}
+                    if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js')['catch'](function(){});}
         }
       }catch(e){}
       pintar();
