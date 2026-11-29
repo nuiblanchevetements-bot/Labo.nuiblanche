@@ -11,6 +11,10 @@ App de mostrador de nuiblanche reorganizada en módulos, en un solo `index.html`
 
 Estilo «Calma»: fondo beige, turquesa solo en lo que se toca (lleno para la acción principal, claro para la secundaria), tarjetas sin bordes con sombra suave, botones en píldora, títulos en Cormorant Garamond y texto en Inter. Los colores están en las variables de `:root` y el resto en el bloque «Estilo Calma» al final del `<style>`.
 
+## Móvil
+
+En pantallas de hasta 640 px: barra fija abajo (Inicio · Stock · + Nuevo artículo · Ventas · Laboratorio) en las pantallas principales, nunca en mitad de un alta o una venta; resumen de hoy en Inicio; cabecera fija para volver atrás; botón de seguir siempre visible al dar de alta o editar un artículo; pestañas del Laboratorio en una fila. El iPad no cambia.
+
 ## Datos
 
 Abierta como página normal (por ejemplo con GitHub Pages), la app guarda los datos solo en el navegador del dispositivo, en un almacén propio llamado `labo-nuiblanche`. No lee ni modifica los datos del Mostrador del iPad (`mostrador-tienda`), aunque las dos se sirvan desde la misma dirección.

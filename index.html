@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="nuiblanche">
 <meta name="application-name" content="nuiblanche">
@@ -255,6 +255,61 @@ table{border:0;border-radius:20px;box-shadow:0 8px 26px var(--sombra);overflow:h
   .modulos{grid-template-columns:1fr}
   .modulo{min-height:140px}
   .ini-hola h1{font-size:40px}
+}
+/* ===== Móvil para el día a día (solo pantallas de hasta 640 px; el iPad no cambia) ===== */
+.ini-hoy{display:grid;grid-template-columns:1fr 1fr;grid-gap:16px;gap:16px;margin-bottom:22px}
+.barra{display:none}
+@media (max-width:640px){
+  .app{padding-top:calc(16px + env(safe-area-inset-top));padding-left:calc(16px + env(safe-area-inset-left));padding-right:calc(16px + env(safe-area-inset-right))}
+  .app[data-barra="1"]{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+  /* cabecera siempre a mano para volver atrás */
+  .cab{position:-webkit-sticky;position:sticky;top:0;z-index:5;background:var(--fondo);padding:8px 0;margin-bottom:10px}
+  .atras{padding:12px 16px 12px 0;font-size:18px}
+  .cab .der{font-size:14px}
+  h1{font-size:30px;margin-bottom:14px}
+  h2{font-size:22px;margin-top:26px}
+  /* inicio */
+  .ini-cab{margin:0 0 18px}
+  .ini-marca{font-size:11px;letter-spacing:3px}
+  .ini-hola{margin-bottom:18px}
+  .ini-hola h1{font-size:36px}
+  .ini-acc{display:none}
+  .ini-hoy{gap:12px;margin-bottom:18px}
+  .modulos{gap:12px}
+  .modulo{min-height:0;padding:18px 20px;border-radius:22px}
+  .mod-pie{margin-top:10px}
+  .mod-nom{font-size:30px}
+  .modulo small{font-size:13px;margin-top:4px}
+  .mod-ir{width:42px;height:42px}
+  /* barra de abajo */
+  .barra{display:flex;align-items:center;justify-content:space-between;position:fixed;z-index:20;left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));height:72px;padding:0 8px;border-radius:36px;background:var(--panel);box-shadow:0 10px 30px rgba(40,30,15,.18)}
+  .barra-b{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:60px;border-radius:30px;color:var(--tenue);font-size:11px;font-weight:600}
+  .barra-b svg{width:22px;height:22px}
+  .barra-b.act{color:var(--acento-oscuro);background:var(--acento-suave)}
+  .barra-mas{flex:0 0 auto;width:58px;height:58px;margin:0 4px;border-radius:50%;background:var(--acento);color:var(--sobre-acento);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px rgba(15,124,120,.35)}
+  .barra-mas svg{width:26px;height:26px}
+  /* alta de artículos: el botón para seguir siempre visible */
+  .app[data-pant="ficha"] .accion,.app[data-pant="foto"] .accion:last-child,.app[data-pant="editar"] .accion[data-a="art-guardar"],.app[data-pant="reponer"] .accion[data-a="reponer-ok"]{position:-webkit-sticky;position:sticky;bottom:calc(12px + env(safe-area-inset-bottom));z-index:4}
+  .cat{min-height:84px;padding:12px;font-size:17px}
+  .cat span{font-size:13px}
+  .subir{padding:44px 18px}
+  .visor{font-size:44px;min-height:84px;padding:14px 18px}
+  .tecla{min-height:62px;font-size:26px}
+  .chip{min-height:44px;font-size:15px;padding:8px 12px}
+  /* stock e informes */
+  .dato{padding:12px 14px}
+  .dato b{font-size:20px}
+  .dato span{font-size:13px}
+  th,td{padding:9px 10px;font-size:15px}
+  .ficha .pie{font-size:15px}
+  .ficha .pie span{font-size:13px}
+  .lista li{padding:10px}
+  /* laboratorio: pestañas en una fila */
+  .app[data-pant="calculo"] h1{font-size:26px}
+  .app[data-pant="calculo"] h1+.tres{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:0}
+  .app[data-pant="calculo"] h1+.tres .cat.baja{min-height:52px;padding:8px 6px;font-size:14px;text-align:center}
+  .mat-fila{gap:6px}
+  .quita{width:44px;height:44px}
 }
 </style>
 </head>
@@ -873,6 +928,8 @@ table{border:0;border-radius:20px;box-shadow:0 8px 26px var(--sombra);overflow:h
       '<div class="ini-hola"><div><h1>'+saludo+'</h1><p class="tenue">¿Qué quieres hacer hoy?</p></div>'+
         '<div class="ini-acc"><button class="pildora suave" data-a="modo" data-m="nuevo">'+mas+'Nuevo artículo</button>'+
         '<button class="pildora" data-a="modo" data-m="venta">Nueva venta'+flecha+'</button></div></div>'+
+      '<div class="ini-hoy"><div class="dato"><b>'+(listo?euros(delDia(dia(hoy)).tot):'…')+'</b><span>Vendido hoy</span></div>'+
+        '<div class="dato"><b>'+(listo?piezasTienda():'…')+'</b><span>Piezas en tienda</span></div></div>'+
       '<div class="modulos">'+
         modulo('menuStock','01 · STOCK','Stock','Nuevo artículo · Stock disponible · Artículos')+
         modulo('menuVentas','02 · VENTAS','Ventas','Mostrador · Informes · Cierre de caja')+
@@ -1934,7 +1991,21 @@ table{border:0;border-radius:20px;box-shadow:0 8px 26px var(--sombra);overflow:h
   function pintar(){
     if(modo!=='claude'){D.articulos.sort(function(a,b){return (b.creado||0)-(a.creado||0);});D.ventas.sort(function(a,b){return (b.ts||0)-(a.ts||0);});}
     else{D.articulos.sort(function(a,b){return (b.creado||0)-(a.creado||0);});}
-    app.innerHTML=S.bloqueado?pBloqueo():(PANT[S.pant]||pInicio)();
+    var conBarra=!S.bloqueado&&(!PANT[S.pant]||CON_BARRA[S.pant]===1);
+    app.setAttribute('data-pant',S.bloqueado?'bloqueo':(PANT[S.pant]?S.pant:'inicio'));
+    app.setAttribute('data-barra',conBarra?'1':'0');
+    app.innerHTML=(S.bloqueado?pBloqueo():(PANT[S.pant]||pInicio)())+(conBarra?barra():'');
+  }
+  /* barra de abajo del móvil: solo en las pantallas principales, nunca en mitad de un alta o una venta */
+  var CON_BARRA={menuStock:1,menuVentas:1,calculo:1,stock:1,articulos:1,informes:1,cierre:1,ajustes:1,detalle:1};
+  function barra(){
+    var p=S.pant,act=!PANT[p]?'inicio':(p==='calculo'?'lab':((p==='menuVentas'||p==='informes'||p==='cierre'||p==='detalle')?'ventas':(p==='ajustes'?'':'stock')));
+    var casa='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>';
+    var mas='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>';
+    function b(k,dest,ico,txt){return '<button class="barra-b'+(act===k?' act':'')+'" data-a="nav" data-p="'+dest+'"'+(act===k?' aria-current="page"':'')+'>'+ico+'<span>'+txt+'</span></button>';}
+    return '<nav class="barra" aria-label="Módulos">'+b('inicio','inicio',casa,'Inicio')+b('stock','menuStock',ICO.caja,'Stock')+
+      '<button class="barra-mas" data-a="modo" data-m="nuevo" aria-label="Nuevo artículo">'+mas+'</button>'+
+      b('ventas','menuVentas',ICO.informe,'Ventas')+b('lab','calculo',ICO.lab,'Laboratorio')+'</nav>';
   }
   function pintarDatos(){
     var a=document.activeElement;
@@ -1967,6 +2038,7 @@ table{border:0;border-radius:20px;box-shadow:0 8px 26px var(--sombra);overflow:h
     else if(a==='atras'){atras();}
     else if(a==='inicio'){c=menuDe();limpiar();ir(c);}
     else if(a==='ir'){S.exp=null;ir(el.getAttribute('data-p'));}
+    else if(a==='nav'){limpiar();S.filtro=null;ir(el.getAttribute('data-p'));}
     else if(a==='cat'){S.cat=cats[Number(el.getAttribute('data-i'))];S.nuevaCat=false;if(S.modo==='nuevo'){S.f.nombre=S.cat;S.precio=PRECIOS[S.cat]?String(PRECIOS[S.cat]).replace('.',','):'';S.precioDef=!!PRECIOS[S.cat];}ir(S.modo==='venta'?'elegir':'foto');}
     else if(a==='cats-editar'){S.editCats=true;S.quitar=null;S.aviso=null;pintar();}
     else if(a==='cats-fin'){S.editCats=false;S.quitar=null;S.aviso=null;pintar();}
