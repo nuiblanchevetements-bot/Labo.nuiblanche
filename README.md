@@ -7,6 +7,10 @@ App de mostrador de nuiblanche reorganizada en módulos, en un solo `index.html`
 - **1.3 Laboratorio**: materias primas (Pana, Borrego, Cintas… con su unidad; m2 con largo × ancho), productos con su coste y calculadora de escenarios. Fabricar un producto crea las piezas en Stock y descuenta las materias primas.
 - **Ajustes**: copia de seguridad (descarga versión 3; carga copias versión 2 y 3), PIN e instalación en el iPad.
 
+## Estilo
+
+Estilo «Calma»: fondo beige, turquesa solo en lo que se toca (lleno para la acción principal, claro para la secundaria), tarjetas sin bordes con sombra suave, botones en píldora, títulos en Cormorant Garamond y texto en Inter. Los colores están en las variables de `:root` y el resto en el bloque «Estilo Calma» al final del `<style>`.
+
 ## Datos
 
 Abierta como página normal (por ejemplo con GitHub Pages), la app guarda los datos solo en el navegador del dispositivo, en un almacén propio llamado `labo-nuiblanche`. No lee ni modifica los datos del Mostrador del iPad (`mostrador-tienda`), aunque las dos se sirvan desde la misma dirección.

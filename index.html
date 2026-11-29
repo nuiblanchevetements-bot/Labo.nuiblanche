@@ -6,39 +6,46 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="nuiblanche">
 <meta name="application-name" content="nuiblanche">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#f5efe5">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon.png">
 <title>nuiblanche</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* Layout: una sola columna ancha para tablet; cada paso ocupa la pantalla con botones grandes para el dedo. */
 :root{
-  --fondo:#f1f3f1;
-  --panel:#ffffff;
-  --tinta:#16211d;
-  --tenue:#5d6b65;
-  --linea:#d5dbd7;
-  --acento:#0f6b57;
+  --fondo:#f5efe5;
+  --panel:#fbf8f2;
+  --tinta:#1e2b2a;
+  --tenue:#6b6358;
+  --linea:#e6dccb;
+  --acento:#0f7c78;
   --sobre-acento:#ffffff;
-  --efectivo:#2c7a3f;
-  --tarjeta:#2b5fa8;
+  --efectivo:#2f7a4c;
+  --tarjeta:#33689e;
   --aviso:#a4541a;
-  --f-titulo:"Bricolage Grotesque","Avenir Next","Helvetica Neue",sans-serif;
-  --f-texto:"Instrument Sans","Helvetica Neue",Arial,sans-serif;
+  --acento-suave:#ddf0ed;
+  --acento-oscuro:#0a5b58;
+  --beige:#ede4d6;
+  --sombra:rgba(90,70,40,.08);
+  --r-grande:28px;
+  --f-titulo:"Cormorant Garamond",Georgia,"Times New Roman",serif;
+  --f-texto:"Inter","Helvetica Neue",Arial,sans-serif;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --fondo:#101614;--panel:#1a2320;--tinta:#e9efec;--tenue:#9aaaa3;--linea:#2e3b36;
-    --acento:#3fbf9f;--sobre-acento:#08221b;--efectivo:#6cc983;--tarjeta:#7fb0f0;--aviso:#e7a164;
+    --fondo:#141918;--panel:#1d2423;--tinta:#ede7dd;--tenue:#a79f92;--linea:#33403e;
+    --acento:#3fbdb4;--sobre-acento:#062624;--efectivo:#74c48e;--tarjeta:#8db6ea;--aviso:#e7a164;
+    --acento-suave:#1c3a38;--acento-oscuro:#8fe0d9;--beige:#29251f;--sombra:rgba(0,0,0,.35);
     color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --fondo:#101614;--panel:#1a2320;--tinta:#e9efec;--tenue:#9aaaa3;--linea:#2e3b36;
-  --acento:#3fbf9f;--sobre-acento:#08221b;--efectivo:#6cc983;--tarjeta:#7fb0f0;--aviso:#e7a164;
+  --fondo:#141918;--panel:#1d2423;--tinta:#ede7dd;--tenue:#a79f92;--linea:#33403e;
+  --acento:#3fbdb4;--sobre-acento:#062624;--efectivo:#74c48e;--tarjeta:#8db6ea;--aviso:#e7a164;
+  --acento-suave:#1c3a38;--acento-oscuro:#8fe0d9;--beige:#29251f;--sombra:rgba(0,0,0,.35);
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -171,6 +178,84 @@ tfoot td{font-weight:700}
   .pasos li{font-size:11px}
 }
 @media (prefers-reduced-motion:no-preference){.gran,.cat,.tecla,.ficha{transition:transform .08s}.gran:active,.cat:active,.tecla:active,.ficha:active{transform:scale(.98)}}
+/* ===== Estilo Calma: beige y turquesa, sin bordes, esquinas suaves. El turquesa marca lo que se toca. ===== */
+body{font-size:17px;line-height:1.45}
+.app{padding:28px 32px 56px}
+.marca{font-weight:600;font-size:26px}
+.atras{font-weight:500}
+h1{font-weight:600;font-size:40px;letter-spacing:-.2px}
+h2{font-weight:600;font-size:26px;margin-top:32px}
+.dos{grid-gap:20px;gap:20px}
+.pasos li{border-top-width:3px}
+.gran,.cat,.ficha{border:2px solid transparent;box-shadow:0 8px 26px var(--sombra)}
+.gran{border-radius:var(--r-grande);padding:26px 28px;min-height:170px;font-weight:600;font-size:34px}
+.gran svg{color:var(--acento);width:40px;height:40px}
+.gran.principal{background:var(--acento);border-color:var(--acento);color:var(--sobre-acento);box-shadow:0 12px 28px rgba(15,124,120,.28)}
+.gran.principal svg{color:var(--sobre-acento)}
+.gran.efectivo,.gran.tarjeta{background:var(--panel);border-color:transparent}
+.gran.efectivo svg{color:var(--efectivo)}.gran.tarjeta svg{color:var(--tarjeta)}
+.cat{border-radius:20px;font-weight:600}
+.cat .cara{border-radius:14px}
+.cat.nueva{border:1.5px dashed var(--acento);background:transparent;box-shadow:none}
+.ficha{border-radius:20px}
+.vacio{border:1.5px dashed var(--linea);border-radius:20px;background:transparent}
+.subir{border:2px dashed var(--acento);border-radius:var(--r-grande);background:var(--acento-suave);color:var(--acento-oscuro);font-family:var(--f-texto);font-weight:600;font-size:22px}
+.previa img{border:0;border-radius:20px;box-shadow:0 8px 26px var(--sombra)}
+.accion{border-radius:999px;min-height:60px;font-family:var(--f-texto);font-weight:600;font-size:19px;box-shadow:0 10px 24px rgba(15,124,120,.24)}
+.accion.sec{background:var(--acento-suave);color:var(--acento-oscuro);border:0;box-shadow:none}
+.accion.peligro{background:transparent;border:1.5px solid var(--aviso);color:var(--aviso);box-shadow:none}
+label.accion{line-height:32px}
+.visor{border:0;border-radius:20px;box-shadow:0 8px 26px var(--sombra);font-family:var(--f-texto);font-weight:600}
+.tecla{border:0;border-radius:18px;box-shadow:0 4px 14px var(--sombra);font-family:var(--f-texto);font-weight:500}
+.mini{border:0;border-radius:20px;box-shadow:0 8px 26px var(--sombra)}
+.mini button,.paso button,.mini-uds button{border:0;background:var(--acento-suave);color:var(--acento-oscuro)}
+.dato{border:0;border-radius:20px;padding:16px 18px;box-shadow:0 8px 26px var(--sombra)}
+.dato b{font-family:var(--f-texto);font-weight:600}
+.lista{border:0;border-radius:20px;box-shadow:0 8px 26px var(--sombra)}
+.lista .mi img,.lista .mi i{border-radius:12px}
+.total{border:0;border-radius:20px;box-shadow:0 8px 26px var(--sombra)}
+.total .g{font-family:var(--f-texto);font-weight:600;font-size:28px}
+table{border:0;border-radius:20px;box-shadow:0 8px 26px var(--sombra);overflow:hidden}
+.nota{border-radius:16px}
+.nota.ok{background:var(--acento-suave);border-color:transparent;color:var(--acento-oscuro)}
+.chip{border:2px solid transparent;box-shadow:0 2px 8px var(--sombra)}
+.chip.sel{background:var(--acento);border-color:var(--acento);color:var(--sobre-acento)}
+.chip.det{border:1.5px dashed var(--acento);background:transparent;box-shadow:none}
+.campo{border:1.5px solid var(--linea);border-radius:14px}
+.campo:focus{border-color:var(--acento)}
+.esc-sel button{border:2px solid transparent;border-radius:999px;box-shadow:0 2px 8px var(--sombra)}
+.esc-sel button.act{background:var(--acento);border-color:var(--acento);color:var(--sobre-acento)}
+.quita{border:0;background:var(--beige);border-radius:14px}
+/* Pantalla de inicio */
+.ini-cab{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 26px}
+.ini-marca{font-size:13px;letter-spacing:4px;color:var(--tenue)}
+.ini-hola{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:26px}
+.ini-hola h1{font-size:52px;line-height:1;margin:0}
+.ini-hola p{margin:8px 0 0}
+.ini-acc{display:flex;gap:12px;flex-wrap:wrap}
+.pildora{display:inline-flex;align-items:center;gap:10px;height:56px;padding:0 28px;border-radius:999px;background:var(--acento);color:var(--sobre-acento);font-weight:600;font-size:17px;box-shadow:0 10px 24px rgba(15,124,120,.28)}
+.pildora.suave{background:var(--acento-suave);color:var(--acento-oscuro);box-shadow:none}
+.pildora svg{width:18px;height:18px}
+.modulos{display:grid;grid-template-columns:1fr 1fr;grid-gap:20px;gap:20px}
+.modulo{display:flex;flex-direction:column;justify-content:space-between;width:100%;min-height:180px;padding:26px 28px;border-radius:var(--r-grande);background:var(--panel);box-shadow:0 10px 30px var(--sombra);text-align:left}
+.modulo.ajustes{background:var(--beige);box-shadow:none}
+.mod-num{font-size:12px;letter-spacing:3px;color:var(--acento);font-weight:600}
+.modulo.ajustes .mod-num{color:var(--tenue)}
+.mod-pie{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.mod-nom{display:block;font-family:var(--f-titulo);font-weight:600;font-size:38px;line-height:1}
+.modulo small{display:block;font-size:14px;color:var(--tenue);margin-top:8px}
+.mod-ir{flex:0 0 auto;width:48px;height:48px;border-radius:50%;background:var(--acento);color:var(--sobre-acento);display:flex;align-items:center;justify-content:center}
+.modulo.ajustes .mod-ir{background:var(--panel);color:var(--tinta)}
+.mod-ir svg{width:20px;height:20px}
+@media (prefers-reduced-motion:no-preference){.modulo,.pildora{transition:transform .08s}.modulo:active,.pildora:active{transform:scale(.98)}}
+@media (max-width:640px){
+  .app{padding:20px 16px 40px}
+  h1{font-size:32px}
+  .gran{min-height:110px;font-size:26px}
+  .modulos{grid-template-columns:1fr}
+  .modulo{min-height:140px}
+  .ini-hola h1{font-size:40px}
+}
 </style>
 </head>
 <body>
@@ -775,12 +860,24 @@ tfoot td{font-weight:700}
   }
   function piezasTienda(){var s=0,i;for(i=0;i<D.articulos.length;i++)s+=D.articulos[i].stock||0;return s;}
   function pInicio(){
-    return cabecera(false)+avisos()+
-      '<div class="dos">'+
-        '<button class="gran" data-a="ir" data-p="menuStock">'+ICO.caja+'1.1 Stock<small>Nuevo artículo, stock y artículos</small></button>'+
-        '<button class="gran principal" data-a="ir" data-p="menuVentas">'+ICO.venta+'1.2 Ventas<small>Mostrador, informes y movimientos de hoy</small></button>'+
-        '<button class="gran" data-a="ir" data-p="calculo">'+ICO.lab+'1.3 Laboratorio<small>Planea tus productos y tu trabajo</small></button>'+
-        '<button class="gran" data-a="ir" data-p="ajustes">'+ICO.ajustes+'Ajustes<small>'+(modo==='claude'?'Copia de seguridad':'PIN y copia de seguridad')+'</small></button>'+
+    var hoy=new Date(),hh=hoy.getHours();
+    var f=hoy.toLocaleDateString?hoy.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'}):dia(hoy);
+    var saludo=hh<14?'Buenos días':(hh<21?'Buenas tardes':'Buenas noches');
+    var flecha='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>';
+    var mas='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>';
+    function modulo(p,etq,nom,sub,extra){
+      return '<button class="modulo'+(extra||'')+'" data-a="ir" data-p="'+p+'"><span class="mod-num">'+etq+'</span>'+
+        '<span class="mod-pie"><span><span class="mod-nom">'+nom+'</span><small>'+sub+'</small></span><span class="mod-ir" aria-hidden="true">'+flecha+'</span></span></button>';
+    }
+    return '<div class="ini-cab"><span class="ini-marca">NUIBLANCHE · MOSTRADOR</span><span class="tenue">'+esc(f)+'</span></div>'+avisos()+
+      '<div class="ini-hola"><div><h1>'+saludo+'</h1><p class="tenue">¿Qué quieres hacer hoy?</p></div>'+
+        '<div class="ini-acc"><button class="pildora suave" data-a="modo" data-m="nuevo">'+mas+'Nuevo artículo</button>'+
+        '<button class="pildora" data-a="modo" data-m="venta">Nueva venta'+flecha+'</button></div></div>'+
+      '<div class="modulos">'+
+        modulo('menuStock','01 · STOCK','Stock','Nuevo artículo · Stock disponible · Artículos')+
+        modulo('menuVentas','02 · VENTAS','Ventas','Mostrador · Informes · Cierre de caja')+
+        modulo('calculo','03 · LABORATORIO','Laboratorio','Producto · Materia prima · Calculadora')+
+        modulo('ajustes','AJUSTES','Ajustes',modo==='claude'?'Copia de seguridad':'PIN y copia de seguridad',' ajustes')+
       '</div>'+
       '<p class="pie-app">'+(modo==='claude'?'Los datos se guardan en tu cuenta de Claude.':(modo==='local'?'Los datos se guardan solo en este dispositivo. Haz copias de seguridad desde Ajustes.':''))+'</p>';
   }
