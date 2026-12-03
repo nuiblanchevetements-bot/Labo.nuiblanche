@@ -1,6 +1,6 @@
 /* Service worker de nuiblanche: guarda la app para que abra sin conexión.
    Primero intenta la red (así siempre carga la última versión) y, si no hay conexión, usa la copia guardada. */
-var CACHE = 'nuiblanche-v4';
+var CACHE = 'nuiblanche-v5';
 var ARCHIVOS = ['./', './index.html', './manifest.json', './icon.png', './icon-192.png', './icon-512.png',
                 './icon-192-maskable.png', './icon-512-maskable.png'];
 

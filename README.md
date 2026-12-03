@@ -4,7 +4,7 @@ App de mostrador de nuiblanche reorganizada en módulos, en un solo `index.html`
 
 - **1.1 Stock**: nuevo artículo, stock disponible y artículos.
 - **1.2 Ventas**: Mostrador (venta), Encargos, informes, resumen de hoy, movimientos de hoy y cierre de caja.
-- **Encargos** (dentro de Ventas): cliente, teléfono, origen (WhatsApp, web, Instagram, tienda…), fecha de entrega, notas y estado (pendiente, en preparación, listo). Las piezas pueden venir del stock (quedan reservadas: se restan de la tienda al guardar y vuelven si se quitan o se cancela el encargo) o ser a medida. Al cobrar se crea la venta y entra en caja e informes. «Avisar por WhatsApp» abre WhatsApp con el mensaje escrito; el mensaje habitual se puede cambiar ({cliente}, {piezas} y {total} se rellenan solos).
+- **Encargos** (dentro de Ventas): cliente, teléfono, correo electrónico, origen (WhatsApp, web, Instagram, tienda…), fecha de entrega, notas y estado (pendiente, en preparación, listo). Las piezas pueden venir del stock (quedan reservadas: se restan de la tienda al guardar y vuelven si se quitan o se cancela el encargo) o ser a medida (con tipo, descripción, precio y hasta 4 fotos; se pueden modificar). Al cobrar se crea la venta y entra en caja e informes. «Avisar por WhatsApp» y «Avisar por correo» abren WhatsApp o el correo con el mensaje escrito; el mensaje habitual se puede cambiar ({cliente}, {piezas} y {total} se rellenan solos).
 - **1.3 Laboratorio**: materias primas (Pana, Borrego, Cintas… con su unidad; m2 con largo × ancho), productos con su coste y calculadora de escenarios. Fabricar un producto crea las piezas en Stock y descuenta las materias primas.
 - **Ajustes**: copia de seguridad (descarga versión 3; carga copias versión 2 y 3), PIN e instalación en el iPad.
 

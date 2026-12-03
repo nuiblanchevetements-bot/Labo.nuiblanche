@@ -262,6 +262,11 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
 .pastilla.listo{color:var(--efectivo)}.pastilla.prep{color:var(--acento)}.pastilla.hecho{color:var(--tarjeta)}
 .enc-acc{display:grid;grid-template-columns:1fr 1fr;grid-gap:12px;gap:12px}
 .enc-acc .accion{margin-top:12px}
+.enc-fotos{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.enc-foto{position:relative;width:96px;height:96px;border-radius:14px;overflow:hidden;background:var(--beige)}
+.enc-foto img{display:block;width:100%;height:100%;object-fit:cover}
+.enc-foto .quita{position:absolute;top:4px;right:4px;width:36px;height:36px;border-radius:50%;font-size:20px;background:var(--panel);color:var(--aviso);box-shadow:0 2px 8px var(--sombra)}
+.enc-foto.nueva{display:flex;align-items:center;justify-content:center;border:1.5px dashed var(--acento);background:var(--acento-suave);color:var(--acento-oscuro);font-weight:600;cursor:pointer}
 @media (max-width:640px){.tres-col,.enc-acc{grid-template-columns:1fr}.app[data-pant="encargo"] .accion[data-a="enc-guardar"]{position:-webkit-sticky;position:sticky;bottom:calc(12px + env(safe-area-inset-bottom));z-index:4}}
 /* ===== Móvil para el día a día (solo pantallas de hasta 640 px; el iPad no cambia) ===== */
 .ini-hoy{display:grid;grid-template-columns:1fr 1fr;grid-gap:16px;gap:16px;margin-bottom:22px}
@@ -1349,6 +1354,8 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     if(!n)return 'Pedidos de WhatsApp, web o tienda';
     return n+(n===1?' activo':' activos')+(l?' · '+l+(l===1?' listo':' listos'):'');
   }
+  function fotoLinea(l){return l&&l.tipo==='medida'?((l.fotos&&l.fotos[0])||''):imgLinea(l);}
+  function correoOk(t){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t);}
   function fEnt(s){var p=String(s||'').split('-');return p.length===3?p[2]+'/'+p[1]:'';}
   function pastillaEnc(e){
     var c={listo:'listo',preparando:'prep',entregado:'hecho',cancelado:'mal'}[e.estado]||'';
@@ -1375,10 +1382,10 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
   }
   function abrirEnc(id){
     var e=id&&id!=='nuevo'?buscarEn('encargos',id):null;
-    S.enc=e?e.id:'nuevo';S.encBorrar=false;S.encMedida=false;S.encPlantilla=false;S.encCat='';
+    S.enc=e?e.id:'nuevo';S.encBorrar=false;S.encMedida=false;S.encMedidaIdx=null;S.encFotoCargando=false;S.encPlantilla=false;S.encCat='';
     S.encLineas=e?(e.lineas||[]).map(copia):[];
     S.encEstado=e?(e.estado||'pendiente'):'pendiente';S.encOrigen=e?(e.origen||''):'WhatsApp';
-    S.f={cliente:e?(e.cliente||''):'',tel:e?(e.tel||''):'',notas:e?(e.notas||''):'',entrega:e?(e.entrega||''):''};
+    S.f={cliente:e?(e.cliente||''):'',tel:e?(e.tel||''):'',email:e?(e.email||''):'',notas:e?(e.notas||''):'',entrega:e?(e.entrega||''):''};
     ir('encargo');
   }
   function pEncargos(){
@@ -1393,7 +1400,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     });
     for(i=0;i<l.length;i++){
       e=l[i];n=(e.lineas||[]).length;
-      filas+='<li data-a="enc-abrir" data-id="'+esc(e.id)+'" role="button" tabindex="0">'+miniatura(n?imgLinea(e.lineas[0]):'')+
+      filas+='<li data-a="enc-abrir" data-id="'+esc(e.id)+'" role="button" tabindex="0">'+miniatura(n?fotoLinea(e.lineas[0]):'')+
         '<div><span>'+esc(e.cliente||'Sin nombre')+'</span>'+pastillaEnc(e)+'<br><span class="hora">'+esc(e.origen||'Sin origen')+
         (e.entrega?' · para el '+fEnt(e.entrega):'')+' · '+n+(n===1?' pieza':' piezas')+'</span></div><div class="imp">'+euros(totalLineas(e.lineas))+'</div></li>';
     }
@@ -1405,10 +1412,10 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     var e=S.enc==='nuevo'?null:buscarEn('encargos',S.enc),h=cabecera(true,true)+avisos(),o=S.ocupado?' disabled':'',lin=S.encLineas||[],i,l,det,auto;
     if(S.enc!=='nuevo'&&!e)return h+'<div class="vacio">Este encargo ya no existe.</div>';
     if(e&&!encActivo(e)){
-      h+='<h1>Encargo de '+esc(e.cliente||'sin nombre')+pastillaEnc(e)+'</h1><p class="tenue">'+esc(e.origen||'')+(e.tel?' · '+esc(e.tel):'')+
+      h+='<h1>Encargo de '+esc(e.cliente||'sin nombre')+pastillaEnc(e)+'</h1><p class="tenue">'+esc(e.origen||'')+(e.tel?' · '+esc(e.tel):'')+(e.email?' · '+esc(e.email):'')+
         (e.estado==='entregado'&&e.entregado?' · cobrado y entregado el '+fcorta(e.entregado):'')+(e.estado==='cancelado'&&e.cancelado?' · cancelado el '+fcorta(e.cancelado):'')+'</p>';
       h+='<ul class="lista">';
-      for(i=0;i<(e.lineas||[]).length;i++){l=e.lineas[i];h+='<li>'+miniatura(imgLinea(l))+'<div>'+esc(titulo(l))+'<br><span class="hora">'+(l.tipo==='stock'?'Del stock':'A medida')+'</span></div><div class="imp">'+euros(l.precio)+'</div></li>';}
+      for(i=0;i<(e.lineas||[]).length;i++){l=e.lineas[i];h+='<li>'+miniatura(fotoLinea(l))+'<div>'+esc(titulo(l))+'<br><span class="hora">'+(l.tipo==='stock'?'Del stock':'A medida')+'</span></div><div class="imp">'+euros(l.precio)+'</div></li>';}
       h+='</ul><div class="total"><div class="g"><span>Total</span><span>'+euros(totalLineas(e.lineas))+'</span></div></div>';
       if(e.notas)h+='<p class="tenue" style="margin-top:12px">Notas: '+esc(e.notas)+'</p>';
       if(e.venta&&buscarEn('ventas',e.venta))h+='<button class="accion sec" data-a="ver" data-id="'+esc(e.venta)+'">Ver la venta</button>';
@@ -1417,6 +1424,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     h+='<h1>'+(e?'Encargo de '+esc(e.cliente||'sin nombre'):'Nuevo encargo')+'</h1>';
     h+='<div class="dos"><div>'+campo('cliente','Cliente','text','Nombre y apellido')+'</div><div class="fila"><label for="f-tel">Teléfono (WhatsApp)</label>'+
        '<input class="campo" id="f-tel" data-k="tel" type="tel" inputmode="tel" autocomplete="off" value="'+esc(S.f.tel||'')+'" placeholder="+33 6 12 34 56 78"></div></div>';
+    h+='<div class="fila"><label for="f-email">Correo electrónico</label><input class="campo" id="f-email" data-k="email" type="email" inputmode="email" autocomplete="off" value="'+esc(S.f.email||'')+'" placeholder="nombre@correo.com"></div>';
     h+='<div class="fila"><label>¿Por dónde ha llegado?</label><div class="chips">';
     for(i=0;i<ORIGENES_ENC.length;i++){h+='<button class="chip'+(S.encOrigen===ORIGENES_ENC[i]?' sel':'')+'" data-a="enc-origen" data-v="'+esc(ORIGENES_ENC[i])+'">'+esc(ORIGENES_ENC[i])+'</button>';}
     h+='</div></div>';
@@ -1430,17 +1438,22 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
       h+='<ul class="lista">';
       for(i=0;i<lin.length;i++){
         l=lin[i];det=detalle(l);
-        h+='<li>'+miniatura(imgLinea(l))+'<div>'+esc(titulo(l))+'<br><span class="hora">'+(l.tipo==='stock'?'Del stock, reservada':'A medida'+(l.cat&&l.cat!==l.nombre?' · '+esc(l.cat):''))+(det?' · '+esc(det):'')+'</span></div>'+
-           '<div class="imp">'+euros(l.precio)+'<br><button class="enlace" data-a="enc-quitar" data-i="'+i+'">Quitar</button></div></li>';
+        h+='<li>'+miniatura(fotoLinea(l))+'<div>'+esc(titulo(l))+'<br><span class="hora">'+(l.tipo==='stock'?'Del stock, reservada':'A medida'+(l.cat&&l.cat!==l.nombre?' · '+esc(l.cat):'')+(l.fotos&&l.fotos.length?' · '+l.fotos.length+(l.fotos.length===1?' foto':' fotos'):''))+(det?' · '+esc(det):'')+'</span></div>'+
+           '<div class="imp">'+euros(l.precio)+'<br>'+(l.tipo==='medida'?'<button class="enlace ok" data-a="enc-medida-editar" data-i="'+i+'">Editar</button> ':'')+'<button class="enlace" data-a="enc-quitar" data-i="'+i+'">Quitar</button></div></li>';
       }
       h+='</ul>';
     }else{h+='<div class="vacio">Todavía no hay piezas. Añade una del stock o una pieza a medida.</div>';}
     if(S.encMedida){
       var ops='',c=S.f.mCat||cats[0]||'';
       for(i=0;i<cats.length;i++){ops+='<option'+(cats[i]===c?' selected':'')+'>'+esc(cats[i])+'</option>';}
-      h+='<h2>Pieza a medida</h2><div class="fila"><label for="f-mCat">Tipo de artículo</label><select class="campo" id="f-mCat" data-k="mCat">'+ops+'</select></div>'+
+      var fs=S.f.mFotos||[],edit=S.encMedidaIdx!=null;
+      h+='<h2>'+(edit?'Modificar pieza a medida':'Pieza a medida')+'</h2><div class="fila"><label for="f-mCat">Tipo de artículo</label><select class="campo" id="f-mCat" data-k="mCat">'+ops+'</select></div>'+
          campo('mDesc','Qué hay que hacer','text','Chaqueta de pana verde, talla M')+campo('mPrecio','Precio (€)','dec','0,00')+
-         '<div class="enc-acc"><button class="accion sec" data-a="enc-medida-ok">Añadir pieza</button><button class="accion sec" data-a="enc-medida-no">Cancelar</button></div>';
+         '<div class="fila"><label>Fotos ('+fs.length+' de 4)</label><div class="enc-fotos">';
+      for(i=0;i<fs.length;i++){h+='<div class="enc-foto"><img src="'+esc(fs[i])+'" alt="Foto '+(i+1)+' de la pieza"><button class="quita" data-a="enc-foto-quitar" data-i="'+i+'" aria-label="Quitar la foto '+(i+1)+'">×</button></div>';}
+      if(fs.length<4)h+='<label class="enc-foto nueva">'+(S.encFotoCargando?'Cargando…':'+ Foto')+'<input class="oculto" type="file" accept="image/*" multiple id="enc-foto"></label>';
+      h+='</div><p class="tenue" style="margin-top:6px">Tela, modelo, lo que te ha enviado el cliente… Se guardan al guardar el encargo.</p></div>'+
+         '<div class="enc-acc"><button class="accion sec" data-a="enc-medida-ok">'+(edit?'Guardar pieza':'Añadir pieza')+'</button><button class="accion sec" data-a="enc-medida-no">Cancelar</button></div>';
     }else{
       h+='<div class="enc-acc"><button class="accion sec" data-a="enc-elegir">+ Pieza del stock</button><button class="accion sec" data-a="enc-medida">+ Pieza a medida</button></div>';
     }
@@ -1459,7 +1472,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
          '<p><button class="enlace ok" data-a="enc-plantilla-base" style="padding-left:0">Volver al mensaje de serie</button></p>';
     }else{
       h+='<div class="fila"><label for="f-msg">Mensaje (puedes cambiarlo antes de enviarlo)</label><textarea class="campo texto" id="f-msg" data-k="msg">'+esc(S.f.msg)+'</textarea></div>'+
-         '<button class="accion sec" data-a="enc-avisar"'+o+'>Avisar por WhatsApp</button>'+
+         '<div class="enc-acc"><button class="accion sec" data-a="enc-avisar"'+o+'>Avisar por WhatsApp</button><button class="accion sec" data-a="enc-correo"'+o+'>Avisar por correo</button></div>'+
          '<p class="tenue" style="margin-top:8px">'+(e.avisado?'Último aviso: '+fcorta(e.avisado)+' a las '+hora(e.avisado)+'. ':'')+
          '<button class="enlace ok" data-a="enc-plantilla" style="padding-left:0">Cambiar el mensaje habitual</button></p>';
     }
@@ -1496,7 +1509,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     var e=buscarEn('encargos',S.enc),h=cabecera(true,true)+avisos(),o=S.ocupado?' disabled':'',i,l;
     if(!e)return h+'<div class="vacio">Este encargo ya no existe.</div>';
     h+='<h1>Cobrar el encargo de '+esc(e.cliente||'sin nombre')+'</h1><ul class="lista">';
-    for(i=0;i<(e.lineas||[]).length;i++){l=e.lineas[i];h+='<li>'+miniatura(imgLinea(l))+'<div>'+esc(titulo(l))+'<br><span class="hora">'+(l.tipo==='stock'?'Del stock':'A medida')+'</span></div><div class="imp">'+euros(l.precio)+'</div></li>';}
+    for(i=0;i<(e.lineas||[]).length;i++){l=e.lineas[i];h+='<li>'+miniatura(fotoLinea(l))+'<div>'+esc(titulo(l))+'<br><span class="hora">'+(l.tipo==='stock'?'Del stock':'A medida')+'</span></div><div class="imp">'+euros(l.precio)+'</div></li>';}
     h+='</ul><div style="margin-top:16px">'+campo('desc','Descuento (€)','dec','0,00')+'</div>'+
        '<div class="total" id="calc">'+calcEnc()+'</div><h2>¿Cómo te ha pagado?</h2>'+
        '<div class="dos"><button class="gran efectivo" data-a="enc-pago" data-p="efectivo"'+o+'>'+ICO.efectivo+'Efectivo</button>'+
@@ -1510,6 +1523,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     var f=S.f,e=S.enc==='nuevo'?null:buscarEn('encargos',S.enc),lin=(S.encLineas||[]).map(copia),antes=reservasDe(e?e.lineas:[]),ahora=reservasDe(lin),ids=[],k,a,d,p;
     var cliente=limpio(f.cliente).slice(0,60);
     if(!cliente){S.aviso='Escribe el nombre del cliente.';pintar();return;}
+    if(limpio(f.email)&&!correoOk(limpio(f.email))){S.aviso='Revisa el correo electrónico: parece que le falta algo.';pintar();return;}
     if(!lin.length){S.aviso='Añade al menos una pieza al encargo.';pintar();return;}
     for(k in antes){if(ids.indexOf(k)<0)ids.push(k);}
     for(k in ahora){if(ids.indexOf(k)<0)ids.push(k);}
@@ -1517,7 +1531,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
       a=buscar(ids[k]);d=(ahora[ids[k]]||0)-(antes[ids[k]]||0);
       if(d>0&&(!a||(a.stock||0)<d)){S.aviso='Ya no quedan bastantes unidades de '+(a?titulo(a):'una de las piezas')+' en la tienda. Quítala o añádela a medida.';pintar();return;}
     }
-    var data={cliente:cliente,tel:limpio(f.tel).slice(0,30),origen:S.encOrigen||'',entrega:/^\d{4}-\d{2}-\d{2}$/.test(f.entrega||'')?f.entrega:'',
+    var data={cliente:cliente,tel:limpio(f.tel).slice(0,30),email:limpio(f.email).slice(0,80),origen:S.encOrigen||'',entrega:/^\d{4}-\d{2}-\d{2}$/.test(f.entrega||'')?f.entrega:'',
               notas:limpio(f.notas).slice(0,500),estado:S.encEstado||'pendiente',lineas:lin,cambiado:Date.now()};
     S.ocupado=true;S.aviso=null;pintar();
     p=Promise.resolve();
@@ -1543,6 +1557,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     var lineas=(e.lineas||[]).map(function(l){
       var x={nombre:l.nombre||'',cat:l.cat||'',talla:l.talla||'',color:l.color||'',estampado:l.estampado||'',precio:Number(l.precio)||0,coste:l.coste||0};
       if(l.tipo==='stock'&&l.articulo)x.articulo=l.articulo;
+      if(l.tipo==='medida'&&l.fotos&&l.fotos[0])x.img=l.fotos[0];
       return x;
     });
     S.ocupado=true;S.aviso=null;pintar();
@@ -1563,6 +1578,27 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
       var nom=e.cliente||'';limpiar();S.hecho='Encargo'+(nom?' de '+nom:'')+' cancelado.'+(Object.keys(res).length?' Las piezas reservadas vuelven a la tienda.':'');ir('encargos');
     },fallo);
   }
+  /* fotos de una pieza a medida: se reducen para que ocupen poco en el móvil */
+  function leerFotoEnc(files){
+    if(!S.f.mFotos)S.f.mFotos=[];
+    var l=[].slice.call(files||[],0,Math.max(0,4-S.f.mFotos.length)),max=modo==='claude'?480:900,cal=modo==='claude'?0.6:0.75,p=Promise.resolve();
+    if(!l.length){if(files&&files.length){S.aviso='Como mucho 4 fotos por pieza.';pintar();}return;}
+    S.encFotoCargando=true;pintar();
+    l.forEach(function(file){
+      p=p.then(function(){return new Promise(function(res){
+        var fr=new FileReader();
+        fr.onload=function(){
+          var img=new Image();
+          img.onload=function(){try{S.f.mFotos.push(reducir(img,max,cal));}catch(e){S.aviso='No se ha podido preparar una de las fotos.';}res();};
+          img.onerror=function(){S.aviso='Uno de los archivos no es una foto que se pueda abrir.';res();};
+          img.src=fr.result;
+        };
+        fr.onerror=function(){res();};
+        fr.readAsDataURL(file);
+      });});
+    });
+    p.then(function(){S.encFotoCargando=false;pintar();});
+  }
   function accionEnc(el,a){
     var v=el.getAttribute('data-v'),e,c,t,u,w,i;
     if(a==='enc-nuevo'){abrirEnc('nuevo');}
@@ -1570,7 +1606,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     else if(a==='enc-filtro'){S.encFiltro=v;pintar();}
     else if(a==='enc-origen'){S.encOrigen=(S.encOrigen===v?'':v);pintar();}
     else if(a==='enc-estado'){S.encEstado=v;pintar();}
-    else if(a==='enc-quitar'){S.encLineas.splice(Number(el.getAttribute('data-i')),1);pintar();}
+    else if(a==='enc-quitar'){S.encLineas.splice(Number(el.getAttribute('data-i')),1);if(S.encMedidaIdx!=null){S.encMedida=false;S.encMedidaIdx=null;S.f.mFotos=[];}pintar();}
     else if(a==='enc-elegir'){S.encCat='';ir('encElegir');}
     else if(a==='enc-cat'){S.encCat=v||'';pintar();}
     else if(a==='enc-art'){
@@ -1578,14 +1614,21 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
       S.encLineas.push({tipo:'stock',articulo:c.id,nombre:c.nombre||'',cat:c.cat||'',talla:c.talla||'',color:c.color||'',estampado:c.estampado||c.ref||'',precio:Number(c.precio)||0,coste:c.coste||0});
       S.encCat='';ir('encargo');
     }
-    else if(a==='enc-medida'){S.encMedida=true;if(!S.f.mCat)S.f.mCat=cats[0]||'';pintar();c=document.getElementById('f-mDesc');if(c)c.focus();}
-    else if(a==='enc-medida-no'){S.encMedida=false;S.f.mDesc='';S.f.mPrecio='';pintar();}
+    else if(a==='enc-medida'){S.encMedida=true;S.encMedidaIdx=null;S.f.mFotos=[];S.f.mDesc='';S.f.mPrecio='';if(!S.f.mCat)S.f.mCat=cats[0]||'';pintar();c=document.getElementById('f-mDesc');if(c)c.focus();}
+    else if(a==='enc-medida-no'){S.encMedida=false;S.encMedidaIdx=null;S.f.mDesc='';S.f.mPrecio='';S.f.mFotos=[];pintar();}
+    else if(a==='enc-medida-editar'){
+      i=Number(el.getAttribute('data-i'));c=S.encLineas[i];if(!c)return;
+      S.encMedida=true;S.encMedidaIdx=i;S.f.mCat=c.cat||cats[0]||'';S.f.mDesc=c.nombre||'';S.f.mPrecio=String(c.precio||'').replace('.',',');S.f.mFotos=(c.fotos||[]).slice();
+      pintar();c=document.getElementById('f-mDesc');if(c)c.focus();
+    }
+    else if(a==='enc-foto-quitar'){(S.f.mFotos||[]).splice(Number(el.getAttribute('data-i')),1);pintar();}
     else if(a==='enc-medida-ok'){
       t=limpio(S.f.mDesc).slice(0,80);c=S.f.mCat||cats[0]||'';
       if(!t&&!c){S.aviso='Escribe qué hay que hacer.';pintar();return;}
       if(num(S.f.mPrecio)<=0){S.aviso='Escribe el precio de la pieza (si cambia, quítala y vuelve a añadirla).';pintar();return;}
-      S.encLineas.push({tipo:'medida',nombre:t||c,cat:c,precio:num(S.f.mPrecio)});
-      S.encMedida=false;S.f.mDesc='';S.f.mPrecio='';S.aviso=null;pintar();
+      i={tipo:'medida',nombre:t||c,cat:c,precio:num(S.f.mPrecio)};if((S.f.mFotos||[]).length)i.fotos=S.f.mFotos.slice(0,4);
+      if(S.encMedidaIdx!=null&&S.encLineas[S.encMedidaIdx])S.encLineas[S.encMedidaIdx]=i;else S.encLineas.push(i);
+      S.encMedida=false;S.encMedidaIdx=null;S.f.mDesc='';S.f.mPrecio='';S.f.mFotos=[];S.aviso=null;pintar();
     }
     else if(a==='enc-guardar'){guardarEnc();}
     else if(a==='enc-cobrar'){guardarEnc(function(){S.f.desc='';S.f.efe='';ir('encPago');});}
@@ -1610,6 +1653,15 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
       if(!w){try{window.location.href=u;}catch(x){}}
       i={avisado:Date.now()};if(e.estado==='pendiente'||e.estado==='preparando'){i.estado='listo';S.encEstado='listo';}
       cambiar('encargos',e.id,i).then(function(){S.hecho='WhatsApp abierto con el mensaje. Revisa y pulsa enviar.';pintar();},fallo);
+    }
+    else if(a==='enc-correo'){
+      e=buscarEn('encargos',S.enc);if(!e)return;
+      u=limpio(S.f.email||e.email);
+      if(!correoOk(u)){S.aviso='Escribe el correo electrónico del cliente y guarda el encargo.';pintar();return;}
+      t=limpio(S.f.msg)||textoAviso(S.f.cliente,S.encLineas);
+      try{window.location.href='mailto:'+u+'?subject='+encodeURIComponent('nuiblanche')+'&body='+encodeURIComponent(t);}catch(x){}
+      i={avisado:Date.now()};if(e.estado==='pendiente'||e.estado==='preparando'){i.estado='listo';S.encEstado='listo';}
+      cambiar('encargos',e.id,i).then(function(){S.hecho='Correo preparado con el mensaje. Revisa y pulsa enviar.';pintar();},fallo);
     }
   }
 
@@ -2477,7 +2529,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     if(t&&t.tagName==='SELECT'&&t.getAttribute('data-k')){S.f[t.getAttribute('data-k')]=t.value;return;}
     if(t&&t.type==='date'&&t.getAttribute('data-k')){S.f[t.getAttribute('data-k')]=t.value;return;}
     if(!t||t.type!=='file'||!t.files||!t.files[0])return;
-    if(t.id==='restaurar')restaurar(t.files[0]);else leerFoto(t.files[0]);
+    if(t.id==='restaurar')restaurar(t.files[0]);else if(t.id==='enc-foto')leerFotoEnc(t.files);else leerFoto(t.files[0]);
   });
 
   pintar();
