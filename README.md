@@ -17,7 +17,20 @@ Estilo «Calma»: fondo beige, turquesa solo en lo que se toca (lleno para la ac
 
 En pantallas de hasta 640 px: barra fija abajo (Inicio · Stock · + Nuevo artículo · Ventas · Laboratorio) en las pantallas principales, nunca en mitad de un alta o una venta; resumen de hoy en Inicio; cabecera fija para volver atrás; botón de seguir siempre visible al dar de alta o editar un artículo; pestañas del Laboratorio en una fila. El iPad no cambia.
 
-## Datos
+## Cuentas y datos en la nube (Supabase)
+
+Rama `cuentas-supabase`. Para entrar hay que tener una cuenta (correo y contraseña). Cada cuenta guarda sus datos y sus fotos en Supabase y los ve igual en cualquier dispositivo; una cuenta nunca ve los datos de otra.
+
+- **Tablas y cerraduras**: `supabase/001_cuentas.sql`. Se pega entera en Supabase → SQL Editor → Run (se puede repetir sin romper nada). Crea la tabla `docs` (un documento por fila: artículo, venta, producto…, cada uno con su `user_id`), activa Row Level Security y crea el almacén de fotos `fotos` (una carpeta por cuenta).
+- **Auth**: Supabase → Authentication → URL Configuration: *Site URL* y *Redirect URLs* = `https://nuiblanchevetements-bot.github.io/Labo.nuiblanche/`. Con eso funcionan la confirmación de correo y «He olvidado mi contraseña».
+- **Claves**: en `index.html` solo va la *publishable key* (pública por diseño; solo llega a lo que permite RLS). La *secret key* no se pone nunca aquí.
+- **Cómo guarda**: la app habla con un pequeño adaptador (`db` y `assets`) que reproduce lo que ya usaba la cuenta de Claude, así que el resto de la app no cambia. Las escrituras se ven al instante y se confirman en el servidor; si una falla, se vuelve a lo guardado.
+- **Varios dispositivos**: cada 15 s, al volver a la app y al recuperar la conexión, comprueba si hay cambios y se actualiza sola.
+- **Sin internet**: no funciona (decisión de diseño por ahora).
+- **Tus datos de antes**: Ajustes → Cargar copia de seguridad (v2 o v3) los sube a la cuenta con la que hayas entrado. Las fotos se mueven a Storage.
+- **Pendiente**: borrar de Storage las fotos de artículos eliminados; correo propio (SMTP) cuando haya muchas cuentas, porque el de Supabase tiene un límite bajo de envíos; política de privacidad para otros artesanos.
+
+## Datos (versión sin cuentas)
 
 Abierta como página normal (por ejemplo con GitHub Pages), la app guarda los datos solo en el navegador del dispositivo, en un almacén propio llamado `labo-nuiblanche`. No lee ni modifica los datos del Mostrador del iPad (`mostrador-tienda`), aunque las dos se sirvan desde la misma dirección.
 
