@@ -329,7 +329,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
 </head>
 <body>
 <div class="app" id="app"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous" onerror="window.SB_SIN_RED=true"></script>
 <script>
 (function(){
   var PRECIOS = {'Chaquetas':70,'Beanies':16,'Gorros de pelo':20,'Bucket hats':20,'Balaclavas':25,'Bandas polares':12,
@@ -479,7 +479,9 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
   function fallo(e){
     S.ocupado=false;
     var c=e&&e.code;
-    S.aviso = c==='quota_exceeded' ? 'El almacén de la app está lleno. Hay que retirar artículos o ventas antiguas.' :
+    S.aviso = (NUBE&&c==='23514') ? 'No se ha podido guardar: es demasiado grande (quita alguna foto) o no es válido.' :
+              (NUBE&&/jwt|session|401|PGRST30/i.test(String(c)+' '+String(e&&e.message))) ? 'La sesión ha caducado. Cierra sesión en Ajustes y vuelve a entrar.' :
+              c==='quota_exceeded' ? 'El almacén de la app está lleno. Hay que retirar artículos o ventas antiguas.' :
               c==='invalid_argument' ? 'Esta cuenta no tiene permiso para guardar cambios en la app.' :
               c==='local' ? 'No se ha podido guardar en este dispositivo. Puede que no quede espacio libre.' :
               'No se ha podido guardar. Comprueba la conexión y vuelve a intentarlo.';
@@ -547,7 +549,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
       }
       function murio(){clearTimeout(reloj);lento=true;listo=true;pintarDatos();}
       db.collection('articulos').onSnapshot(function(s){D.articulos=deSnap(s);llego(s);},murio);
-      db.collection('ventas').orderBy('ts','desc').limit(1000).onSnapshot(function(s){D.ventas=deSnap(s).map(norm);llego(s);},murio);
+      (NUBE?db.collection('ventas').orderBy('ts','desc'):db.collection('ventas').orderBy('ts','desc').limit(1000)).onSnapshot(function(s){D.ventas=deSnap(s).map(norm);llego(s);},murio);
       db.collection('cierres').onSnapshot(function(s){D.cierres=deSnap(s);llego(s);},murio);
       db.doc('config/categorias').onSnapshot(function(s){
         var d=s.exists?s.data():null;
@@ -583,34 +585,53 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     if(/rate limit|over_email_send_rate_limit|over_request_rate_limit|too many/i.test(m))return 'Se han hecho demasiados intentos. Espera unos minutos y vuelve a intentarlo.';
     if(/weak_password|password.*(short|least|weak)/i.test(m))return 'La contraseña es demasiado débil. Usa al menos 8 caracteres.';
     if(/same_password|different from the old/i.test(m))return 'La contraseña nueva tiene que ser distinta de la anterior.';
-    if(/network|fetch|failed to/i.test(m))return 'No hay conexión. Comprueba internet y vuelve a intentarlo.';
+    if(/email_address_invalid|unable to validate email|invalid.*email/i.test(m))return 'Ese correo no es válido. Revísalo.';
+    if(/signup.*disabled|signups not allowed/i.test(m))return 'Ahora mismo no se pueden crear cuentas nuevas.';
+    if(/session.*missing|session_not_found|jwt expired|refresh_token/i.test(m))return 'La sesión ha caducado. Vuelve a entrar.';
+    if(/network|fetch|failed to|load failed|connection|timed? ?out|retryable/i.test(m+' '+String((e&&e.name)||'')))return 'No hay conexión. Comprueba internet y vuelve a intentarlo.';
     return 'No se ha podido completar. Inténtalo de nuevo.';
   }
   function sbLimpia(o){return JSON.parse(JSON.stringify(o));}
   function sbOk(r){if(r&&r.error){throw r.error;}return r;}
 
-  /* leer todos los documentos de la cuenta (de 1000 en 1000) */
-  function sbCargar(){
+  /* leer los documentos de la cuenta (de 1000 en 1000); con "desde", solo los cambiados a partir de esa fecha */
+  function sbLeer(desde){
     return new Promise(function(res,rej){
-      var filas=[],desde=0,paso=1000;
+      var filas=[],ini=0,paso=1000;
       (function pag(){
-        SBS.cli.from('docs').select('col,id,data').order('col').order('id').range(desde,desde+paso-1).then(function(r){
+        var q=SBS.cli.from('docs').select('col,id,data,updated_at');
+        if(desde)q=q.gte('updated_at',desde);
+        q.order('col').order('id').range(ini,ini+paso-1).then(function(r){
           if(r.error){rej(r.error);return;}
           filas=filas.concat(r.data||[]);
-          if((r.data||[]).length===paso){desde+=paso;pag();}else{res(filas);}
+          if((r.data||[]).length===paso){ini+=paso;pag();}else{res(filas);}
         },rej);
       })();
     });
   }
+  function sbCargar(){return sbLeer(null);}
+  function sbFecha(f){var t=Date.parse(f&&f.updated_at);return isNaN(t)?0:t;}
   function sbLlenar(filas){
-    var c={},i,f;
-    for(i=0;i<filas.length;i++){f=filas[i];(c[f.col]=c[f.col]||{})[f.id]=f.data||{};}
-    SBS.cache=c;
+    var c={},i,f,mx=0;
+    for(i=0;i<filas.length;i++){f=filas[i];(c[f.col]=c[f.col]||{})[f.id]=f.data||{};mx=Math.max(mx,sbFecha(f));}
+    SBS.cache=c;SBS.max=mx;
   }
+  /* mezclar en memoria solo lo que ha cambiado; devuelve las colecciones tocadas */
+  function sbMeter(filas){
+    var cols={},i,f,m,ant;
+    for(i=0;i<filas.length;i++){
+      f=filas[i];m=SBS.cache[f.col]=SBS.cache[f.col]||{};ant=m[f.id];
+      if(!ant||JSON.stringify(ant)!==JSON.stringify(f.data||{})){m[f.id]=f.data||{};cols[f.col]=1;}
+      SBS.max=Math.max(SBS.max||0,sbFecha(f));
+    }
+    return cols;
+  }
+  function sbContar(){var n=0,k;for(k in SBS.cache)n+=Object.keys(SBS.cache[k]).length;return n;}
   function sbFirma(){
     return SBS.cli.from('docs').select('updated_at',{count:'exact'}).order('updated_at',{ascending:false}).limit(1).then(function(r){
       if(r.error)return null;
-      return String(r.count)+'|'+((r.data&&r.data[0])?r.data[0].updated_at:'');
+      var u=(r.data&&r.data[0])?r.data[0].updated_at:'';
+      return {n:r.count,s:String(r.count)+'|'+u};
     },function(){return null;});
   }
 
@@ -633,7 +654,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     SBS.pend++;
     return p.then(function(r){SBS.pend--;return r;},function(e){
       SBS.pend--;
-      sbCargar().then(function(f){sbLlenar(f);sbAvisar();},function(){});
+      sbCargar().then(function(f){if(SBS.pend>0)return;sbLlenar(f);sbAvisar();},function(){});
       throw e;
     });
   }
@@ -642,11 +663,15 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     (SBS.cache[col]=SBS.cache[col]||{})[id]=d;sbAvisar(col);
     return sbPend(SBS.cli.from('docs').upsert({user_id:SBS.user.id,col:col,id:id,data:d},{onConflict:'user_id,col,id'}).then(sbOk));
   }
+  /* como "update" de Firestore: solo cambia los campos dados y solo si el documento existe
+     (si otro dispositivo lo ha borrado no se vuelve a crear a medias; ver docs_merge en supabase/) */
   function sbMezclar(col,id,campos){
-    var c=sbLimpia(campos),cur=(SBS.cache[col]||{})[id]||{},n={},k;
-    for(k in cur)n[k]=cur[k];
-    for(k in c)n[k]=c[k];
-    (SBS.cache[col]=SBS.cache[col]||{})[id]=n;sbAvisar(col);
+    var c=sbLimpia(campos),cur=(SBS.cache[col]||{})[id],n={},k;
+    if(cur){
+      for(k in cur)n[k]=cur[k];
+      for(k in c)n[k]=c[k];
+      SBS.cache[col][id]=n;sbAvisar(col);
+    }
     return sbPend(SBS.cli.rpc('docs_merge',{p_col:col,p_id:id,p_campos:c}).then(sbOk));
   }
   function sbBorrar(col,id){
@@ -654,17 +679,21 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     sbAvisar(col);
     return sbPend(SBS.cli.from('docs')['delete']().eq('col',col).eq('id',id).then(sbOk));
   }
+  /* muchos documentos de golpe (cargar una copia): en trozos de hasta 200 filas o ~1 MB */
   function sbLote(col,filas){
-    var p=Promise.resolve(),i;
-    filas.forEach(function(f){(SBS.cache[col]=SBS.cache[col]||{})[f.id]=sbLimpia(f.data);});
-    sbAvisar(col);
-    for(i=0;i<filas.length;i+=200){
-      (function(trozo){
-        p=p.then(function(){
-          return SBS.cli.from('docs').upsert(trozo.map(function(f){return {user_id:SBS.user.id,col:col,id:f.id,data:sbLimpia(f.data)};}),{onConflict:'user_id,col,id'}).then(sbOk);
-        });
-      })(filas.slice(i,i+200));
+    var p=Promise.resolve(),trozos=[],t=[],tam=0,i,fila,n;
+    for(i=0;i<filas.length;i++){
+      fila={user_id:SBS.user.id,col:col,id:String(filas[i].id),data:sbLimpia(filas[i].data)};
+      n=JSON.stringify(fila.data).length;
+      if(t.length&&(t.length>=200||tam+n>1000000)){trozos.push(t);t=[];tam=0;}
+      t.push(fila);tam+=n;
+      (SBS.cache[col]=SBS.cache[col]||{})[fila.id]=fila.data;
     }
+    if(t.length)trozos.push(t);
+    sbAvisar(col);
+    trozos.forEach(function(tr){
+      p=p.then(function(){return SBS.cli.from('docs').upsert(tr,{onConflict:'user_id,col,id'}).then(sbOk);});
+    });
     return sbPend(p);
   }
   function sbRef(col,id){
@@ -698,10 +727,15 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     bulk:function(col,filas){return sbLote(col,filas);}
   };
   SBS.assets={
-    upload:function(blob){
-      var ruta=SBS.user.id+'/'+nuevoId()+'.jpg';
-      return SBS.cli.storage.from('fotos').upload(ruta,blob,{contentType:'image/jpeg',cacheControl:'31536000'}).then(function(r){
-        if(r.error)throw r.error;
+    /* nombre: opcional y fijo (al cargar una copia), para que repetir la carga no duplique fotos */
+    upload:function(blob,nombre){
+      var tipo=(blob&&/^image\/(png|webp)$/.test(blob.type))?blob.type:'image/jpeg';
+      var ruta=SBS.user.id+'/'+(nombre||nuevoId())+(tipo==='image/png'?'.png':(tipo==='image/webp'?'.webp':'.jpg'));
+      return SBS.cli.storage.from('fotos').upload(ruta,blob,{contentType:tipo,cacheControl:'31536000'}).then(function(r){
+        if(r.error){
+          if(nombre&&/exists|duplicate|409/i.test(String(r.error.message||'')+' '+String(r.error.statusCode||'')))return {id:ruta};
+          throw r.error;
+        }
         return {id:ruta};
       });
     }
@@ -711,47 +745,72 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
   /* abrir los datos de la cuenta y vigilar los cambios que se hagan desde otros dispositivos */
   function sbVigilar(){
     if(SBS.timer)return;
+    /* Primero una pregunta pequeña (cuántos documentos hay y cuál es el último cambio).
+       Si algo ha cambiado, baja solo lo cambiado en los últimos minutos; si además falta o sobra
+       algún documento (borrados en otro dispositivo), lo vuelve a leer todo. */
     function mirar(){
-      if(!SBS.activo||SBS.pend>0||document.hidden)return;
+      if(!SBS.activo||SBS.pend>0||SBS.mirando||document.hidden)return;
+      SBS.mirando=true;
+      function fin(){SBS.mirando=false;}
       sbFirma().then(function(f){
-        if(f===null||f===SBS.sig)return;
-        SBS.sig=f;
-        sbCargar().then(function(filas){if(SBS.pend>0)return;sbLlenar(filas);sbAvisar();},function(){});
-      });
+        if(!f||f.s===SBS.sig)return;
+        var desde=SBS.max?new Date(SBS.max-120000).toISOString():null;
+        return (desde?sbLeer(desde):sbCargar()).then(function(filas){
+          if(SBS.pend>0)return;
+          if(!desde){sbLlenar(filas);SBS.sig=f.s;sbAvisar();return;}
+          var cols=sbMeter(filas);
+          if(sbContar()!==f.n){
+            return sbCargar().then(function(todo){if(SBS.pend>0)return;sbLlenar(todo);SBS.sig=f.s;sbAvisar();});
+          }
+          SBS.sig=f.s;
+          Object.keys(cols).forEach(function(c){sbAvisar(c);});
+        });
+      }).then(fin,fin);
     }
     SBS.timer=setInterval(mirar,15000);
+    window.addEventListener('beforeunload',function(e){if(SBS.pend>0){e.preventDefault();e.returnValue='';}});   /* aún se está guardando */
     document.addEventListener('visibilitychange',mirar);
     window.addEventListener('focus',mirar);
     window.addEventListener('online',mirar);
   }
   function sbEntrar(sesion){
     if(!sesion||!sesion.user||SBS.recup)return;
-    if(SBS.activo&&SBS.user&&SBS.user.id===sesion.user.id)return;
+    if(SBS.user&&SBS.user.id!==sesion.user.id){location.reload();return;}   /* otra cuenta en otra pestaña: empezar limpio */
+    if(SBS.activo)return;
     SBS.user=sesion.user;SBS.activo=true;
     S.authModo=null;S.pant='inicio';S.f={};S.aviso=null;S.ocupado=false;listo=false;pintar();
     sbFirma().then(function(f){
-      SBS.sig=f;
+      SBS.sig=f?f.s:null;
       return sbCargar();
     }).then(function(filas){
       sbLlenar(filas);NUBE=true;enlazar(SBS.api);sbVigilar();
     },function(e){
-      SBS.activo=false;S.pant='login';S.authModo='entrar';S.aviso='No se han podido cargar tus datos. '+sbTraducir(e);pintar();
+      var t=sbTraducir(e);
+      SBS.activo=false;S.pant='login';S.authModo=/conexión/.test(t)?'offline':'entrar';S.aviso='No se han podido cargar tus datos. '+t;pintar();
     });
   }
   function iniciarNube(){
     S.pant='login';S.authModo='cargando';pintar();
     try{if(window.top===window&&'serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js')['catch'](function(){});}}catch(e){}
-    if(!window.supabase||!window.supabase.createClient){S.authModo='offline';pintar();return;}
-    SBS.recup=/type=recovery/.test(location.hash||'');
+    /* sin la librería de Supabase: o no hay internet, o el navegador es demasiado antiguo para ella */
+    if(!window.supabase||!window.supabase.createClient){S.authModo=(window.SB_SIN_RED||navigator.onLine===false)?'offline':'antiguo';pintar();return;}
+    var hs=String(location.hash||'');
+    SBS.recup=/type=recovery/.test(hs);
+    if(/(^|[#&])error(_code|_description)?=/.test(hs)){   /* enlace del correo caducado o ya usado */
+      S.aviso=/expired|otp/i.test(hs)?'El enlace del correo ha caducado o ya se ha usado. Pide otro.':'El enlace del correo no es válido. Pide otro.';
+      SBS.recup=false;
+      try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}
+    }
     SBS.cli=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
     function decidir(ses){
-      if(SBS.recup){S.pant='login';S.authModo='nueva';pintar();}
+      if(SBS.recup&&ses){S.pant='login';S.authModo='nueva';pintar();}
+      else if(SBS.recup){SBS.recup=false;S.authModo='entrar';S.aviso='El enlace para cambiar la contraseña ya no es válido. Pide otro con «He olvidado mi contraseña».';pintar();}
       else if(ses){sbEntrar(ses);}
       else if(S.authModo==='cargando'){S.authModo='entrar';pintar();}
     }
     SBS.cli.auth.onAuthStateChange(function(ev,ses){
       setTimeout(function(){   /* fuera del aviso de Supabase, para no bloquearlo */
-        if(ev==='PASSWORD_RECOVERY'){SBS.recup=true;S.pant='login';S.authModo='nueva';S.aviso=null;pintar();}
+        if(ev==='PASSWORD_RECOVERY'){SBS.recup=true;S.pant='login';S.authModo='nueva';S.aviso=null;S.ocupado=false;pintar();}
         else if(ev==='INITIAL_SESSION'){decidir(ses);}
         else if(ev==='SIGNED_IN'){if(ses&&!SBS.recup)sbEntrar(ses);}
         else if(ev==='SIGNED_OUT'&&SBS.activo){location.reload();}
@@ -768,7 +827,9 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
   function pLogin(){
     var m=S.authModo||'cargando',o=S.ocupado?' disabled':'',h='<div class="cab"><div class="marca">nuiblanche</div></div>'+avisos();
     if(m==='cargando')return h+'<h1>Un momento…</h1><p class="tenue">Comprobando tu sesión.</p>';
-    if(m==='offline')return h+'<h1>Sin conexión</h1><p class="tenue">Para entrar hace falta internet. Comprueba la conexión y vuelve a intentarlo.</p><button class="accion" data-a="auth-reintentar">Reintentar</button>';
+    var local='<p class="tenue">Si este dispositivo tenía datos de la versión anterior de la app, puedes descargar una copia para no perderlos.</p><button class="accion sec" data-a="auth-local-copia"'+o+'>Descargar los datos de este dispositivo</button>';
+    if(m==='offline')return h+'<h1>Sin conexión</h1><p class="tenue">Para entrar hace falta internet. Comprueba la conexión y vuelve a intentarlo.</p><button class="accion" data-a="auth-reintentar">Reintentar</button>'+local;
+    if(m==='antiguo')return h+'<h1>Este navegador es demasiado antiguo</h1><p class="tenue">Para entrar con tu cuenta hace falta Safari de iPadOS/iOS 14 o más reciente (o un Chrome actual). Actualiza el dispositivo o entra desde otro.</p><button class="accion" data-a="auth-reintentar">Reintentar</button>'+local;
     if(m==='crear')return h+'<h1>Crea tu cuenta</h1><p class="tenue">Con tu correo y una contraseña. Tus datos se guardan en tu cuenta y los verás igual en cualquier dispositivo.</p>'+
       campoAuth('email','Correo','email','email')+campoAuth('clave','Contraseña (8 caracteres o más)','password','new-password')+campoAuth('clave2','Repite la contraseña','password','new-password')+
       '<button class="accion" data-a="auth-crear"'+o+'>'+(S.ocupado?'Creando…':'Crear cuenta')+'</button>'+
@@ -788,9 +849,11 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
   }
   function authAccion(el,a){
     var em=limpio(S.f.email).toLowerCase(),cl=String(S.f.clave||''),cl2=String(S.f.clave2||''),redir=location.origin+location.pathname;
+    if(S.ocupado)return;   /* evita doble clic o Enter repetido */
     S.aviso=null;
     function falla(e){S.ocupado=false;S.aviso=sbTraducir(e);pintar();}
     if(a==='auth-reintentar'){location.reload();return;}
+    if(a==='auth-local-copia'){copiaLocalAntigua(false);return;}
     if(a==='auth-modo'){S.authModo=el.getAttribute('data-m');S.f={email:em};pintar();return;}
     if(!SBS.cli){S.authModo='offline';pintar();return;}
     if(a==='auth-nueva'){
@@ -801,7 +864,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
         if(r.error){falla(r.error);return;}
         SBS.recup=false;S.ocupado=false;S.f={};
         try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}
-        SBS.cli.auth.getSession().then(function(x){S.hecho='Contraseña cambiada.';sbEntrar(x&&x.data?x.data.session:null);});
+        SBS.cli.auth.getSession().then(function(x){S.hecho='Contraseña cambiada.';sbEntrar(x&&x.data?x.data.session:null);},falla);
       },falla);
       return;
     }
@@ -821,6 +884,10 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
         if(r.error){falla(r.error);return;}
         S.ocupado=false;
         if(r.data&&r.data.session){sbEntrar(r.data.session);return;}
+        /* con la confirmación por correo activa, Supabase no dice que el correo ya existe: devuelve un usuario sin identidades */
+        if(r.data&&r.data.user&&r.data.user.identities&&r.data.user.identities.length===0){
+          S.authModo='entrar';S.f={email:em};S.aviso='Ya hay una cuenta con ese correo. Entra con tu contraseña o pulsa «He olvidado mi contraseña».';pintar();return;
+        }
         S.authModo='entrar';S.f={email:em};S.hecho='Cuenta creada. Te hemos enviado un correo: pulsa el enlace para confirmarla y después entra aquí.';pintar();
       },falla);
     }
@@ -926,11 +993,68 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     fr.onerror=function(){S.rest=null;S.aviso='No se ha podido leer el archivo. No se ha cambiado nada.';pintar();};
     fr.readAsText(file);
   }
-  function fotoCopia(col,d){
-    /* en modo 'claude' la foto de una copia local se sube aparte: ocupa menos en el almacén */
+  function fotoCopia(col,d,id){
+    /* en modo 'claude' la foto de una copia local se sube aparte: ocupa menos en el almacén.
+       En la nube el nombre del archivo es fijo (código del artículo + huella de la foto): cargar dos veces la misma copia no duplica fotos.
+       Si la subida falla, la foto se queda dentro del documento y se sigue viendo. */
     if(col!=='articulos'||modo!=='claude'||!assets||typeof d.img!=='string'||d.img.indexOf('data:image')!==0)return Promise.resolve();
     var b;try{b=aBlob(d.img);}catch(e){return Promise.resolve();}
-    return assets.upload(b).then(function(r){d.foto=r.id;delete d.img;},function(){});
+    var nombre=NUBE?'copia-'+String(id||'').replace(/[^A-Za-z0-9_-]/g,'_').slice(0,80)+'-'+hash(d.img).replace(/[^A-Za-z0-9]/g,'_'):undefined;
+    return assets.upload(b,nombre).then(function(r){d.foto=r.id;delete d.img;},function(){});
+  }
+  /* fotos de otra app (cuenta de Claude, otra instalación): su código no sirve aquí, así que se aparta y se usa la miniatura si la hay */
+  function fotoAjena(d){
+    function una(x){
+      if(!x||typeof x.foto!=='string'||!x.foto)return;
+      if(/^(https?:|data:)/.test(x.foto)||/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\//.test(x.foto))return;
+      x.fotoAntigua=x.foto;delete x.foto;
+    }
+    una(d);
+    if(Array.isArray(d.lineas))d.lineas.forEach(una);
+  }
+  /* datos que dejó en este dispositivo la versión anterior de la app (sin cuentas), con la misma forma que una copia v3 */
+  function leerLocalAntiguo(){
+    return new Promise(function(res){
+      var req;
+      try{req=window.indexedDB.open('labo-nuiblanche');}catch(e){res(null);return;}
+      req.onupgradeneeded=function(){try{req.transaction.abort();}catch(e){}};   /* no existía: no crear nada */
+      req.onerror=function(){res(null);};
+      req.onsuccess=function(){
+        var d=req.result,nombres=[],out={},tx;
+        COLS.forEach(function(n){if(d.objectStoreNames.contains(n))nombres.push(n);});
+        if(!nombres.length){d.close();res(null);return;}
+        try{tx=d.transaction(nombres,'readonly');}catch(e){d.close();res(null);return;}
+        nombres.forEach(function(n){
+          out[n]=[];var c=tx.objectStore(n).openCursor();
+          c.onsuccess=function(){var cur=c.result;if(cur){out[n].push(cur.value);cur['continue']();}};
+        });
+        tx.onerror=tx.onabort=function(){try{d.close();}catch(e){}res(null);};
+        tx.oncomplete=function(){
+          d.close();
+          var o={version:3,fecha:Date.now(),articulos:out.articulos||[],ventas:out.ventas||[],cierres:out.cierres||[],
+                 materias:out.materias||[],productos:out.productos||[],encargos:out.encargos||[],historico:out.historico||[]},hay=false,k;
+          for(k in o){if(Array.isArray(o[k])&&o[k].length)hay=true;}
+          (out.config||[]).forEach(function(c){
+            if(c.id==='categorias'&&c.lista&&c.lista.length)o.cats=c.lista.slice();
+            if(c.id==='colores'&&c.lista)o.colExtra=c.lista.slice();
+            if(c.id==='estampados'&&c.lista)o.estExtra=c.lista.slice();
+            if(c.id==='calc')o.calc={hh:c.hh,unidades:c.unidades,categorias:c.categorias};
+            if(c.id==='encargos'&&c.mensaje)o.msgEnc=c.mensaje;
+          });
+          res(hay?o:null);
+        };
+      };
+    });
+  }
+  /* importar=true: preparar la carga en la cuenta (Ajustes). false: descargar el archivo (pantalla sin conexión) */
+  function copiaLocalAntigua(importar){
+    S.ocupado=true;S.aviso=null;S.hecho=null;pintar();
+    leerLocalAntiguo().then(function(o){
+      S.ocupado=false;
+      if(!o){S.aviso='En este dispositivo no hay datos de la versión anterior de la app.';pintar();return;}
+      if(importar){S.rest=o;pintar();return;}
+      entregar('mostrador-copia-dispositivo-'+dia(new Date())+'.json',JSON.stringify(o),'application/json');
+    });
   }
   function cargarCopia(){
     var o=S.rest;if(!o)return;
@@ -938,10 +1062,16 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     var p=Promise.resolve(),cuenta={articulos:0,ventas:0,cierres:0,materias:0,productos:0,encargos:0,historico:0};
     ['articulos','ventas','cierres','materias','productos','encargos','historico'].forEach(function(col){
       if(!Array.isArray(o[col]))return;
-      if(NUBE&&col!=='articulos'){
+      if(NUBE){   /* en la nube: fotos de una en una (si las hay) y luego los documentos por lotes */
         var lote=[];
-        o[col].forEach(function(x){if(!x||typeof x!=='object'||!x.id)return;var d=copia(x),id=String(d.id);delete d.id;lote.push({id:id,data:d});});
-        p=p.then(function(){return db.bulk(col,lote);}).then(function(){cuenta[col]+=lote.length;});
+        o[col].forEach(function(x){if(!x||typeof x!=='object'||!x.id)return;var d=sbLimpia(x),id=String(d.id);delete d.id;fotoAjena(d);lote.push({id:id,data:d});});
+        if(col==='articulos'){
+          var conFoto=lote.filter(function(f){return typeof f.data.img==='string'&&f.data.img.indexOf('data:image')===0;}),hechas=0;
+          conFoto.forEach(function(f){
+            p=p.then(function(){S.progreso='foto '+(hechas+1)+' de '+conFoto.length;pintarDatos();return fotoCopia(col,f.data,f.id);}).then(function(){hechas++;});
+          });
+        }
+        p=p.then(function(){S.progreso=null;return db.bulk(col,lote);}).then(function(){cuenta[col]+=lote.length;});
         return;
       }
       o[col].forEach(function(x){
@@ -965,7 +1095,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
       S.hecho='Copia de seguridad cargada: '+cuenta.articulos+' artículos, '+cuenta.ventas+' ventas y '+cuenta.cierres+' cierres'+
         ((cuenta.materias||cuenta.productos)?', '+cuenta.materias+' materias primas y '+cuenta.productos+' productos':'')+(cuenta.encargos?', '+cuenta.encargos+' encargos':'')+'.';
       pintar();
-    },function(e){S.rest=null;fallo(e);});
+    },function(e){S.rest=null;S.progreso=null;fallo(e);});
   }
 
   /* ---------- acciones ---------- */
@@ -1124,7 +1254,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     for(i=0;i<opts.length;i++){
       v=conMuestra?opts[i][0]:opts[i];
       h+='<button class="chip'+(act===v.toLowerCase()?' sel':'')+(det===v&&act!==v.toLowerCase()?' det':'')+'" data-a="opc" data-k="'+k+'" data-v="'+esc(v)+'">'+
-         (conMuestra?'<i style="background:'+opts[i][1]+'"></i>':'')+esc(v)+'</button>';
+         (conMuestra?'<i style="background:'+esc(/^#[0-9a-fA-F]{3,8}$/.test(String(opts[i][1]))?opts[i][1]:'#888888')+'"></i>':'')+esc(v)+'</button>';
     }
     h+='<button class="chip det" data-a="opc-add" data-k="'+k+'">+ Añadir</button>';
     h+='</div>';
@@ -1564,7 +1694,8 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     if(S.rest){h+=resumenCopia(S.rest,o);}
     else{
       h+='<button class="accion sec" data-a="copia"'+o+'>Descargar copia de seguridad</button>'+
-        '<label class="accion sec">Cargar copia de seguridad<input class="oculto" type="file" accept=".json,application/json" id="restaurar"></label>'+exportado();
+        '<label class="accion sec">Cargar copia de seguridad<input class="oculto" type="file" accept=".json,application/json" id="restaurar"></label>'+
+        (NUBE?'<button class="accion sec" data-a="local-traer"'+o+'>Traer los datos de la versión anterior guardados en este dispositivo</button>':'')+exportado();
     }
     if(loc){
       h+='<h2>Empezar de cero</h2><p class="tenue">Borra todos los artículos, ventas, encargos y cierres de caja de este dispositivo. Los tipos de artículo y el PIN se quedan. No se puede deshacer: descarga antes una copia si quieres conservar algo.</p>'+
@@ -1587,7 +1718,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
         (Array.isArray(o.encargos)?'<div><span>Encargos</span><span>'+n(o.encargos)+'</span></div>':'')+
       '</div>'+
       '<p class="tenue">Se añade a lo que ya hay. Lo que tenga el mismo código que algo de la copia se sustituye por la versión de la copia. Los tipos de artículo de la copia se suman a los que ya hay.</p>'+
-      '<button class="accion peligro" data-a="rest-si"'+dis+'>'+(S.ocupado?'Cargando…':'Sí, cargar la copia')+'</button>'+
+      '<button class="accion peligro" data-a="rest-si"'+dis+'>'+(S.ocupado?'Cargando…'+(S.progreso?' ('+esc(S.progreso)+')':''):'Sí, cargar la copia')+'</button>'+
       (S.ocupado?'':'<button class="accion sec" data-a="rest-no">No, dejarlo como está</button>');
   }
   function pDuplicar(){
@@ -2764,7 +2895,13 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     S.hecho=null;
     if(a&&a.indexOf('c3-')===0){c3Accion(el,a);return;}
     if(a&&a.indexOf('auth-')===0){authAccion(el,a);return;}
-    if(a==='salir'){if(SBS.cli){S.ocupado=true;pintar();SBS.cli.auth.signOut().then(function(){location.reload();},function(){location.reload();});}return;}
+    if(a==='salir'){
+      if(SBS.pend>0){S.aviso='Espera un momento: aún se están guardando cambios.';pintar();return;}
+      /* scope local: cierra la sesión solo en este dispositivo (los demás siguen dentro). Recargar borra de la memoria los datos de la cuenta. */
+      if(SBS.cli){S.ocupado=true;pintar();SBS.cli.auth.signOut({scope:'local'}).then(function(){location.reload();},function(){location.reload();});}
+      return;
+    }
+    if(a==='local-traer'){copiaLocalAntigua(true);return;}
     if(a==='entrar'){if(hash(limpio(S.f.pin))===pin){S.bloqueado=false;S.f={};S.aviso=null;}else{S.aviso='Ese PIN no es correcto.';}pintar();}
     else if(a==='modo'){limpiar();S.modo=el.getAttribute('data-m');ir('cat');}
     else if(a==='atras'){atras();}
