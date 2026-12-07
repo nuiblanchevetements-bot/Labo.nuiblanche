@@ -1,5 +1,6 @@
 -- nuiblanche · cuentas y datos por usuario
 -- Pegar entero en Supabase > SQL Editor > Run. Se puede ejecutar más de una vez sin romper nada.
+-- Después, ejecutar también 002_endurecer.sql (permisos más estrictos, límites y la versión buena de docs_merge).
 
 -- 1) Una sola tabla "docs": cada fila es un documento de la app (artículo, venta, producto...)
 --    y pertenece a la cuenta que la creó (user_id).
@@ -17,7 +18,7 @@ create index if not exists docs_user_updated_idx on public.docs (user_id, update
 
 -- La fecha de cambio la pone siempre el servidor
 create or replace function public.docs_tocar() returns trigger
-language plpgsql set search_path = public as $$
+language plpgsql set search_path = '' as $$
 begin
   new.updated_at := now();
   return new;
@@ -41,15 +42,16 @@ create policy docs_cambiar on public.docs for update to authenticated using (use
 create policy docs_borrar  on public.docs for delete to authenticated using (user_id = (select auth.uid()));
 
 revoke all on public.docs from anon;
+revoke truncate, references, trigger on public.docs from authenticated;   -- TRUNCATE no respeta RLS
 grant select, insert, update, delete on public.docs to authenticated;
 
--- 3) Cambiar solo algunos campos de un documento (p. ej. el stock) sin pisar el resto
+-- 3) Cambiar solo algunos campos de un documento que ya existe (p. ej. el stock) sin pisar el resto.
+--    Si el documento no existe (otro dispositivo lo ha borrado) no hace nada: no lo vuelve a crear a medias.
 create or replace function public.docs_merge(p_col text, p_id text, p_campos jsonb)
-returns void language sql security invoker set search_path = public as $$
-  insert into public.docs as d (user_id, col, id, data)
-  values ((select auth.uid()), p_col, p_id, coalesce(p_campos, '{}'::jsonb))
-  on conflict (user_id, col, id)
-  do update set data = d.data || coalesce(excluded.data, '{}'::jsonb);
+returns void language sql security invoker set search_path = '' as $$
+  update public.docs
+     set data = data || coalesce(p_campos, '{}'::jsonb)
+   where user_id = (select auth.uid()) and col = p_col and id = p_id;
 $$;
 
 revoke all on function public.docs_merge(text, text, jsonb) from public, anon;
