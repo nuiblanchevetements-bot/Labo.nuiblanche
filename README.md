@@ -21,14 +21,20 @@ En pantallas de hasta 640 px: barra fija abajo (Inicio · Stock · + Nuevo artí
 
 Rama `cuentas-supabase`. Para entrar hay que tener una cuenta (correo y contraseña). Cada cuenta guarda sus datos y sus fotos en Supabase y los ve igual en cualquier dispositivo; una cuenta nunca ve los datos de otra.
 
-- **Tablas y cerraduras**: `supabase/001_cuentas.sql`. Se pega entera en Supabase → SQL Editor → Run (se puede repetir sin romper nada). Crea la tabla `docs` (un documento por fila: artículo, venta, producto…, cada uno con su `user_id`), activa Row Level Security y crea el almacén de fotos `fotos` (una carpeta por cuenta).
-- **Auth**: Supabase → Authentication → URL Configuration: *Site URL* y *Redirect URLs* = `https://nuiblanchevetements-bot.github.io/Labo.nuiblanche/`. Con eso funcionan la confirmación de correo y «He olvidado mi contraseña».
-- **Claves**: en `index.html` solo va la *publishable key* (pública por diseño; solo llega a lo que permite RLS). La *secret key* no se pone nunca aquí.
-- **Cómo guarda**: la app habla con un pequeño adaptador (`db` y `assets`) que reproduce lo que ya usaba la cuenta de Claude, así que el resto de la app no cambia. Las escrituras se ven al instante y se confirman en el servidor; si una falla, se vuelve a lo guardado.
-- **Varios dispositivos**: cada 15 s, al volver a la app y al recuperar la conexión, comprueba si hay cambios y se actualiza sola.
-- **Sin internet**: no funciona (decisión de diseño por ahora).
-- **Tus datos de antes**: Ajustes → Cargar copia de seguridad (v2 o v3) los sube a la cuenta con la que hayas entrado. Las fotos se mueven a Storage.
-- **Pendiente**: borrar de Storage las fotos de artículos eliminados; correo propio (SMTP) cuando haya muchas cuentas, porque el de Supabase tiene un límite bajo de envíos; política de privacidad para otros artesanos.
+- **Tablas y cerraduras**: `supabase/001_cuentas.sql` y después `supabase/002_endurecer.sql` (ya aplicados en el proyecto «APP Nuiblanche»). Se pegan en Supabase → SQL Editor → Run, en ese orden; se pueden repetir sin romper nada. Crean la tabla `docs` (un documento por fila: artículo, venta, producto…, cada uno con su `user_id`), la cerradura por cuenta (Row Level Security), límites de tamaño y el almacén de fotos `fotos` (una carpeta por cuenta, solo imágenes de hasta 5 MB).
+- **Auth**: Supabase → Authentication → URL Configuration: *Site URL* = `https://nuiblanchevetements-bot.github.io/Labo.nuiblanche/` y en *Redirect URLs* esa misma dirección y `https://nuiblanchevetements-bot.github.io/Labo.nuiblanche/**`. La dirección tiene que coincidir exactamente (mayúsculas incluidas) con la que se abre en el navegador; si no, los enlaces de confirmación y de «He olvidado mi contraseña» llevan a otra página.
+- **Claves**: en `index.html` solo va la *publishable key* (pública por diseño; solo llega a lo que permite RLS). La *secret key* y la contraseña de la base de datos no se ponen nunca aquí.
+- **Librería**: `supabase-js` 2.120.0 fijada desde jsDelivr con comprobación de integridad (SRI). Necesita Safari de iPadOS/iOS 14 o más reciente; en un navegador más antiguo la app lo dice y deja descargar los datos del dispositivo.
+- **Cómo guarda**: la app habla con un pequeño adaptador (`db` y `assets`) que reproduce lo que ya usaba la cuenta de Claude, así que el resto de la app no cambia. Las escrituras se ven al instante y se confirman en el servidor; si una falla, avisa y se vuelve a lo guardado. Cambiar unos campos (p. ej. el stock) nunca vuelve a crear un documento que otro dispositivo haya borrado.
+- **Varios dispositivos**: cada 15 s, al volver a la app y al recuperar la conexión hace una consulta pequeña; si algo ha cambiado, baja solo lo cambiado (y lo lee todo solo si se ha borrado algo en otro dispositivo). Si dos dispositivos cambian el mismo artículo casi a la vez, gana el último.
+- **Sin internet**: no funciona (decisión de diseño por ahora). La pantalla «Sin conexión» deja reintentar.
+- **Cerrar sesión** (Ajustes): solo en ese dispositivo; los demás siguen dentro. Al cerrar se recarga la página y no queda ningún dato de la cuenta en memoria.
+- **Tus datos de antes**:
+  - Ajustes → **Traer los datos de la versión anterior guardados en este dispositivo**: en el iPad/móvil donde usabas la app sin cuentas, lee lo que había guardado y lo sube a tu cuenta (enseña antes un resumen). El PIN no se copia.
+  - Ajustes → **Cargar copia de seguridad** (v2 o v3): sube una copia descargada. Las fotos van a Storage; cargar la misma copia dos veces no duplica nada. Las fotos de una copia hecha en la cuenta de Claude no se pueden recuperar: se usa la miniatura si la hay.
+  - Si no hay internet o el navegador es antiguo, la pantalla de entrada deja **descargar los datos de este dispositivo** para no perderlos.
+- **Pruebas**: `tests/` (ver `tests/README.md`).
+- **Pendiente**: borrar de Storage las fotos de artículos eliminados; correo propio (SMTP) cuando haya muchas cuentas, porque el de Supabase tiene un límite bajo de envíos; política de privacidad para otros artesanos; las fotos del almacén son públicas para quien tenga el enlace exacto (no se pueden listar ni adivinar).
 
 ## Datos (versión sin cuentas)
 
@@ -38,4 +44,4 @@ Para pasar los artículos de la app antigua: en la app antigua, Ajustes → Desc
 
 ## Instalarla en el móvil
 
-Con GitHub Pages activado, abre `https://nuiblanchevetements-bot.github.io/Labo.nuiblanche/` en Chrome, toca el menú ⋮ y elige **Instalar aplicación** (o **Añadir a pantalla de inicio**). Se instala como **nuiblanche** con el icono del ojo y la montaña, se abre a pantalla completa y funciona sin conexión (`manifest.json`, iconos `icon-*.png` y `sw.js`).
+Con GitHub Pages activado, abre `https://nuiblanchevetements-bot.github.io/Labo.nuiblanche/` en Chrome, toca el menú ⋮ y elige **Instalar aplicación** (o **Añadir a pantalla de inicio**). Se instala como **nuiblanche** con el icono del ojo y la montaña, se abre a pantalla completa (`manifest.json`, iconos `icon-*.png` y `sw.js`). Con cuentas, para usarla hace falta internet.
