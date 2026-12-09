@@ -133,6 +133,8 @@ function abrir(dev){
       w.indexedDB=dev.idb;
       w.addEventListener('error',e=>errs.push('ERR '+e.message));
       w.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){}});
+      w.HTMLCanvasElement.prototype.toDataURL=()=>'data:image/jpeg;base64,'+Buffer.from('miniaturafalsa').toString('base64');
+      w.Image=function(){const o={naturalWidth:800,naturalHeight:600,width:800,height:600};let u='';Object.defineProperty(o,'src',{get:()=>u,set:v=>{u=v;setTimeout(()=>{if(o.onload)o.onload();},1);}});return o;};   /* una foto "se abre" al momento */
       w.scrollTo=()=>{};
       w.URL.createObjectURL=()=>'blob:x';
       w.HTMLAnchorElement.prototype.click=function(){dev.descargas=(dev.descargas||0)+1;};
@@ -239,9 +241,10 @@ const COPIA2={version:2,fecha:Date.now(),cats:['Beanies'],articulos:[{id:'old1',
   ok(docsDe(UA,'articulos').length===3,'3 artículos en la cuenta A');
   const a1=doc(UA,'articulos','a1');
   ok(a1.foto&&a1.foto.startsWith(UA+'/copia-a1-')&&!a1.img,'la foto base64 se sube a Storage (carpeta de A, nombre fijo) y sale del documento');
-  ok(Object.keys(SERVER.files).length===1,'solo se sube 1 foto (las demás traían miniatura)');
+  ok(Object.keys(SERVER.files).length===4,'se suben 4 archivos: a1 (foto grande + miniatura) y la miniatura de a2 y de a3 ('+Object.keys(SERVER.files).length+')');
+  ok(a1.fm&&a1.fm.startsWith(UA+'/copia-a1-')&&a1.fm!==a1.foto,'a1 tiene también su miniatura (fm) en Storage');
   const a3=doc(UA,'articulos','a3');
-  ok(!a3.foto&&a3.fotoAntigua==='blobdeclaude123'&&a3.mini,'foto de la cuenta de Claude (no existe aquí): se aparta y se usa la miniatura');
+  ok(a3.fotoAntigua==='blobdeclaude123'&&a3.foto&&a3.foto===a3.fm&&!a3.mini,'foto de la cuenta de Claude (no existe aquí): se aparta y su miniatura pasa a ser la foto, ya en Storage');
   ok(doc(UA,'config','categorias').lista.indexOf('Chaquetas')>=0,'tipos guardados');
   ok(doc(UA,'config','colores').lista[0][0]==='Mostaza'&&doc(UA,'config','estampados').lista[0]==='Cuadros','colores y estampados guardados');
   ok(/listo/.test(doc(UA,'config','encargos').mensaje),'mensaje de encargos (config/encargos) guardado');
@@ -255,12 +258,50 @@ const COPIA2={version:2,fecha:Date.now(),cats:['Beanies'],articulos:[{id:'old1',
   ok(/Copia de seguridad cargada: 1 artículos, 1 ventas/.test(txt(d)),'importa una copia v2');
   ok(doc(UA,'ventas','oldv')&&doc(UA,'articulos','old1').foto,'venta antigua (formato v2) y su artículo con foto guardados');
 
+  seccion('Todas las fotos van a la nube (artículos, histórico, productos, encargos)');
+  const FOTO2='data:image/jpeg;base64,'+Buffer.from('otrafoto'.repeat(25)).toString('base64');
+  const COPIA4={version:3,fecha:Date.now(),articulos:[{id:'f1',cat:'Beanies',nombre:'Con foto',precio:10,stock:1,creado:9,img:FOTO2}],
+    historico:[{id:'h1',cat:'Beanies',nombre:'Borrado',precio:9,creado:1,borrado:2,img:FOTO2}],
+    productos:[{id:'p9',tipo:'Beanies',nombre:'Prod foto',materiales:[],horas:1,precioVenta:9,foto:FOTO2}],
+    encargos:[{id:'e9',cliente:'Marta',estado:'pendiente',creado:9,cambiado:9,lineas:[{tipo:'medida',nombre:'A medida',cat:'Beanies',precio:30,fotos:[FOTO,FOTO2]}]}],ventas:[],cierres:[]};
+  const ficheros0=Object.keys(SERVER.files).length;
+  cargarArchivo(d,COPIA4);await sleep(60);click(d,'[data-a="rest-si"]');await sleep(600);
+  ok(/Copia de seguridad cargada: 1 artículos/.test(txt(d)),'importa una copia con fotos en artículos, histórico, productos y encargos');
+  const conBase64=docsDe(UA).filter(x=>JSON.stringify(x.data).indexOf('data:image')>=0);
+  ok(conBase64.length===0,'ningún documento de la cuenta lleva fotos dentro ('+conBase64.map(x=>x.col+'/'+x.id).join(', ')+')');
+  const f1=doc(UA,'articulos','f1');
+  ok(f1.foto&&f1.fm&&f1.foto!==f1.fm&&!f1.img&&!f1.mini,'artículo: foto grande y miniatura en Storage');
+  ok(doc(UA,'historico','h1').foto&&doc(UA,'historico','h1').fm&&!doc(UA,'historico','h1').img,'histórico: foto y miniatura en Storage');
+  ok(doc(UA,'productos','p9').foto.indexOf(PREF+UA+'/')===0,'producto: la foto es una dirección de Storage');
+  const e9=doc(UA,'encargos','e9').lineas[0].fotos;
+  ok(e9.length===2&&e9.every(f=>f.indexOf(PREF+UA+'/')===0),'encargo a medida: sus 2 fotos están en Storage');
+  ok(Object.keys(SERVER.files).length===ficheros0+7,'7 archivos nuevos (2 del artículo, 2 del histórico, 1 del producto, 2 del encargo): '+(Object.keys(SERVER.files).length-ficheros0));
+  const peso=x=>JSON.stringify(x.data).length;
+  ok(docsDe(UA).every(x=>peso(x)<2000),'ningún documento pesa más de 2 KB (antes, una foto sola pesaba decenas de KB)');
+  cargarArchivo(d,COPIA4);await sleep(60);click(d,'[data-a="rest-si"]');await sleep(600);
+  ok(Object.keys(SERVER.files).length===ficheros0+7,'repetir la copia no duplica fotos');
+  ok(!hay(d,'[data-a="fotos-mover"]'),'en Ajustes no sale «Mover las fotos» si no hay fotos pendientes');
+
+  seccion('Datos antiguos con fotos dentro: botón «Mover las fotos a la nube»');
+  SERVER.docs.push({user_id:UA,col:'articulos',id:'leg1',data:{cat:'Beanies',nombre:'Legado',precio:5,stock:1,creado:1,img:FOTO},updated_at:new Date(Date.now()+99999).toISOString()});
+  const A5={session:{user:{id:UA,email:'a@x.com'}}};const d5=abrir(A5);await sleep(200);
+  click(d5,'[data-a="ir"][data-p="ajustes"]');await sleep(10);
+  ok(hay(d5,'[data-a="fotos-mover"]')&&/Hay 1 fichas con fotos/.test(txt(d5)),'Ajustes avisa de que hay 1 ficha con foto dentro de los datos');
+  click(d5,'[data-a="fotos-mover"]');await sleep(400);
+  const leg=doc(UA,'articulos','leg1');
+  ok(leg.foto&&leg.fm&&!leg.img&&/ya tiene sus fotos en la nube|ya tienen sus fotos/.test(txt(d5)),'las mueve a Storage y lo dice');
+  ok(leg.nombre==='Legado'&&leg.precio===5&&leg.stock===1,'el resto de la ficha queda igual');
+  ok(!hay(d5,'[data-a="fotos-mover"]'),'y el aviso desaparece');
+
   seccion('Pantallas con los datos importados');
   await aInicio(d);
   click(d,'[data-a="nav"][data-p="menuStock"]');await sleep(5);
   click(d,'[data-a="ir"][data-p="articulos"]');await sleep(10);
   const imgs=[...d.window.document.querySelectorAll('#app img')].map(i=>i.getAttribute('src'));
   ok(imgs.some(s=>s.indexOf(PREF+UA+'/')===0),'las fotos se piden a Storage');
+  const a1d=doc(UA,'articulos','a1');
+  ok(imgs.indexOf(PREF+a1d.fm)>=0&&imgs.indexOf(PREF+a1d.foto)<0,'la lista pide la miniatura, no la foto grande');
+  ok([...d.window.document.querySelectorAll('#app img')].every(i=>i.getAttribute('loading')==='lazy'&&i.getAttribute('decoding')==='async'),'todas las imágenes se cargan de forma diferida (lazy)');
   ok(!d.window.document.querySelector('#app b')||![...d.window.document.querySelectorAll('#app b')].some(b=>b.textContent==='roja'),'un nombre con <b> se muestra como texto (no se interpreta como HTML)');
   ok(/Chaqueta <b>roja<\/b>/.test(txt(d)),'… y se ve tal cual');
 
@@ -307,7 +348,7 @@ const COPIA2={version:2,fecha:Date.now(),cats:['Beanies'],articulos:[{id:'old1',
   click(d,'[data-a="enc-elegir"]');await sleep(5);
   click(d,'[data-a="enc-art"][data-id="a2"]');await sleep(5);
   click(d,'[data-a="enc-guardar"]');await sleep(80);
-  const enc=docsDe(UA,'encargos')[0];
+  const enc=docsDe(UA,'encargos').find(x=>x.data.cliente==='Lucía');
   click(d,'[data-a="enc-cobrar"]');await sleep(80);
   ok(enc&&enc.data.cliente==='Lucía','encargo guardado');
   ok(doc(UA,'articulos','a2').stock===2,'la pieza del stock queda reservada (3→2)');
