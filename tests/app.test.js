@@ -671,6 +671,58 @@ const COPIA2={version:2,fecha:Date.now(),cats:['Beanies'],articulos:[{id:'old1',
   click(sgB,'[data-a="sug-grabar"]');await sleep(20);click(sgB,'[data-a="nav"][data-p="menuStock"]');await sleep(20);
   ok(G2.microCerrado===2&&/1.1 Stock/.test(txt(sgB)),'salir mientras graba apaga el micrófono');
 
+  seccion('Ajustes en puntitos y modificar ventas antiguas');
+  {
+    const uid4='44444444-4444-4444-8444-444444444444';usuario('v@x.com',uid4);
+    const V={};const e=abrir(V);await sleep(60);await entrar(e,'v@x.com');
+    ok(hay(e,'.ini-saludo [data-p="ajustes"]')&&!hay(e,'.modulo[data-p="ajustes"]'),'Ajustes son unos puntitos junto al saludo, ya no una tarjeta');
+    click(e,'.ini-puntos');await sleep(5);
+    ok(/Copia de seguridad/.test(txt(e)),'y abren Ajustes');
+    const ln=(a,p,x)=>Object.assign({articulo:a,cat:'Beanies',nombre:'Gorro '+a,precio:p,coste:4},x||{}),t0=new Date(2026,11,1,17,30).getTime();
+    cargarArchivo(e,{version:3,fecha:1,cats:['Beanies','Chaquetas'],materias:[],productos:[],encargos:[],historico:[],
+      articulos:[{id:'g1',cat:'Beanies',nombre:'Gorro g1',precio:16,stock:2,creado:1},{id:'g2',cat:'Beanies',nombre:'Gorro g2',precio:20,stock:3,creado:2}],
+      ventas:[{id:'h1',ts:t0,dia:'2026-12-01',tipo:'venta',subtotal:32,descuento:0,total:32,efectivo:32,tarjeta:0,lineas:[ln('g1',16),ln('g1',16)]},
+              {id:'h2',ts:t0+1,dia:'2026-12-01',tipo:'venta',subtotal:26,descuento:0,total:26,efectivo:0,tarjeta:26,lineas:[ln('g1',16,{devuelta:true}),ln('',10,{nombre:'A medida',articulo:undefined})]}],
+      cierres:[{id:'2026-12-01',dia:'2026-12-01',fondo:0,contado:32,esperado:32,descuadre:0,total:58,efectivo:32,tarjeta:26,n:2,ts:6}]});
+    await sleep(60);click(e,'[data-a="rest-si"]');await sleep(300);
+    const va=i=>doc(uid4,'ventas',i),st=i=>doc(uid4,'articulos',i).stock,K=(c,n)=>'f-ve_'+c+'_'+n;
+    const abre=async id=>{if(!hay(e,'[data-a="nav"][data-p="menuVentas"]'))for(let i=0;i<5&&!hay(e,'[data-a="nav"][data-p="menuVentas"]');i++){click(e,'[data-a="atras"]');await sleep(5);}
+      click(e,'[data-a="nav"][data-p="menuVentas"]');await sleep(5);click(e,'[data-a="ir"][data-p="historico"]');await sleep(5);click(e,'[data-a="hist-orden"][data-v="fecha"]');await sleep(5);
+      click(e,'[data-a="ver"][data-id="'+id+'"]');await sleep(5);click(e,'[data-a="ve-abrir"]');await sleep(5);};
+    await abre('h1');
+    set(e,K('precio',0),'12,50');
+    ok(/28,50/.test(e.window.document.getElementById('ve-total').textContent),'el total cambia mientras se escribe el precio');
+    click(e,'[data-a="ve-cambiar"][data-n="1"]');await sleep(5);click(e,'[data-a="ve-art"][data-id="g2"]');await sleep(5);
+    ok(e.window.document.getElementById(K('precio',1)).value==='16'&&/Gorro g2/.test(txt(e)),'cambiar el artículo mantiene el precio cobrado');
+    ok(va('h1').total===32&&st('g2')===3,'nada se guarda hasta pulsar Guardar cambios');
+    set(e,'f-ve_fecha','2026-11-28');click(e,'[data-a="ve-pago"][data-v="tarjeta"]');await sleep(5);
+    click(e,'[data-a="ve-guardar"]');await sleep(80);
+    let w=va('h1');
+    ok(w.total===28.5&&w.subtotal===28.5&&w.efectivo===0&&w.tarjeta===28.5,'precio, total y forma de pago guardados');
+    ok(w.dia==='2026-11-28'&&new Date(w.ts).getHours()===17&&new Date(w.ts).getDate()===28,'fecha cambiada, con la misma hora');
+    ok(w.lineas[1].articulo==='g2'&&st('g1')===3&&st('g2')===2,'el artículo cambiado vuelve a la tienda y el nuevo se resta');
+    ok(/Cambios guardados/.test(txt(e))&&/caja del 01\/12 ya estaba cerrada/.test(txt(e)),'avisa de que el cierre de ese día no cambia');
+    click(e,'[data-a="atras"]');await sleep(5);ok(/Histórico de ventas/.test(txt(e)),'Atrás vuelve al Histórico');
+    await abre('h1');click(e,'[data-a="ve-quitar"][data-n="0"]');await sleep(5);set(e,'f-ve_desc','1');click(e,'[data-a="ve-pago"][data-v="mixto"]');await sleep(5);
+    set(e,'f-ve_efe','50');click(e,'[data-a="ve-guardar"]');await sleep(20);ok(/pago mixto/.test(txt(e))&&va('h1').lineas.length===2,'pago mixto imposible: avisa y no guarda');
+    set(e,'f-ve_efe','5');click(e,'[data-a="ve-guardar"]');await sleep(80);w=va('h1');
+    ok(w.lineas.length===1&&w.total===15&&w.descuento===1&&w.efectivo===5&&w.tarjeta===10&&st('g1')===4,'quitar un artículo: total, descuento, pago mixto y stock correctos');
+    await abre('h1');click(e,'[data-a="ve-quitar"]');await sleep(5);click(e,'[data-a="ve-guardar"]');await sleep(20);ok(/sin artículos/.test(txt(e))&&va('h1').lineas.length===1,'no deja una venta vacía');
+    await abre('h1');set(e,K('precio',0),'abc');click(e,'[data-a="ve-guardar"]');await sleep(20);ok(/Revisa los precios/.test(txt(e)),'precio que no es un número: avisa');
+    set(e,K('precio',0),'16');set(e,'f-ve_fecha','2999-01-01');click(e,'[data-a="ve-guardar"]');await sleep(20);ok(/posterior a hoy/.test(txt(e)),'fecha futura: avisa');
+    await abre('h2');
+    ok(!hay(e,'#'+K('precio',0))&&hay(e,'#'+K('precio',1)),'la pieza ya devuelta no se puede tocar');
+    click(e,'[data-a="ve-datos"][data-n="1"]');await sleep(5);set(e,K('nombre',1),'Chaqueta <i>azul</i>');set(e,K('talla',1),'M');
+    click(e,'[data-a="ve-anadir"]');await sleep(5);click(e,'[data-a="ve-art"][data-id="g2"]');await sleep(5);click(e,'[data-a="ve-guardar"]');await sleep(80);w=va('h2');
+    ok(w.lineas.length===3&&w.lineas[0].devuelta&&w.lineas[1].talla==='M'&&w.total===46&&w.tarjeta===46&&st('g2')===1&&st('g1')===4,'datos de la pieza y artículo añadido, sin contar otra vez la devuelta');
+    ok(w.dia==='2026-12-01'&&w.ts===t0+1,'si no se toca la fecha, no cambia');
+    ok(!e.window.document.querySelector('#app .lista i:not(:empty)'),'los textos van escapados');
+    await abre('h2');doc(uid4,'ventas','h2');e.window.document.activeElement.blur();
+    SERVER.siguienteFallo={message:'x',code:'500'};click(e,'[data-a="ve-guardar"]');await sleep(80);
+    ok(/No se ha podido guardar/.test(txt(e))&&hay(e,'[data-a="ve-guardar"]'),'si falla al guardar, lo dice y sigue en la pantalla');
+    ok(e.errs.length===0,'sin errores de JavaScript '+e.errs.join('|'));
+  }
+
   seccion('Cerrar sesión');
   click(d,'[data-a="salir"]');await sleep(30);
   ok(SERVER.log.some(x=>x[0]==='signOut'&&x[1]==='local'),'cierra la sesión solo en este dispositivo');
