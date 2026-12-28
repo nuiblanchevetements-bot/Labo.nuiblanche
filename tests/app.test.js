@@ -16,7 +16,7 @@ usuario('a@x.com','11111111-1111-4111-8111-111111111111');
 usuario('b@x.com','22222222-2222-4222-8222-222222222222');
 const UA=SERVER.users['a@x.com'].id, UB=SERVER.users['b@x.com'].id;
 const ahora=()=>new Date(Date.now()+(++SERVER.tick)).toISOString();
-const red=()=>new Promise(r=>setTimeout(r,2));
+const red=()=>new Promise(r=>setTimeout(r,SERVER.lento||2));
 const ERR_RED={message:'TypeError: Failed to fetch',name:'AuthRetryableFetchError'};
 
 function fakeClient(dev){
@@ -944,10 +944,73 @@ await mod('finanzas');if(d7.slice(0,7)===h7.slice(0,7))ok(/^40,00/.test(dat()[0]
     const caja=()=>W8.querySelector('.resumen b').textContent.replace(/\s/g,' ');
     await mod('menuVentas');ok(/20,00/.test(caja()),'devolución de hoy de una venta de ayer: sale de la caja');
     await venta('x2');set(e,'f-motivo','error');click(e,'[data-a="anular"]');await sleep(150);await mod('menuVentas');ok(/^.20,00/.test(caja()),'y sigue saliendo aunque se anule la venta de ayer: '+caja());
+    /* venta de hoy devuelta y luego eliminada */
+    {const antes=caja();const vid='hoy1';SERVER.docs.push({user_id:u8,col:'ventas',id:vid,data:V8(vid,hoy,[L8('A',20,{devuelta:true})]),updated_at:ahora()},{user_id:u8,col:'ventas',id:'hoy1d',data:V8('hoy1d',hoy,[L8('A',20)],{tipo:'devolucion',origen:vid,subtotal:-20,total:-20,efectivo:-20}),updated_at:ahora()});
+    e.window.dispatchEvent(new e.window.Event('focus'));await sleep(60);await venta(vid);click(e,'[data-a="venta-borrar"]');await sleep(5);click(e,'[data-a="venta-borrar"]');await sleep(150);await mod('menuVentas');
+    ok(!G('ventas',vid)&&caja()===antes,'eliminar una venta de hoy ya devuelta no descuadra la caja: '+caja());}
     /* dos toques sin red */
     await mod('menuStock');click(e,'[data-a="ir"][data-p="articulos"]');await sleep(5);
     if(hay(e,'[data-a="uds-art"][data-id="A"][data-d="1"]')){SERVER.caido=true;click(e,'[data-a="uds-art"][data-id="A"][data-d="1"]');click(e,'[data-a="uds-art"][data-id="A"][data-d="1"]');await sleep(80);SERVER.caido=false;click(e,'[data-a="uds-art"][data-id="A"][data-d="1"]');await sleep(80);ok(G('articulos','A').stock===6,'dos toques sin red no dejan piezas fantasma ('+G('articulos','A').stock+')');}
     else{await mod('menuStock');click(e,'[data-a="ir"][data-p="stock"]');await sleep(5);const s='[data-a="uds-art"][data-id="A"][data-d="1"]';SERVER.caido=true;click(e,s);click(e,s);await sleep(80);SERVER.caido=false;click(e,s);await sleep(80);ok(G('articulos','A').stock===6,'dos toques sin red no dejan piezas fantasma ('+G('articulos','A').stock+')');}
+    ok(e.errs.length===0,'sin errores de JavaScript '+e.errs.join('|'));
+  }
+
+  seccion('Revisión de Opus: respuesta perdida en todo y red lenta');
+  {
+    const u9='99999999-9999-4999-8999-999999999999';usuario('o@x.com',u9);
+    const e=abrir({});await sleep(60);await entrar(e,'o@x.com');const W9=e.window.document;
+    const fd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),hoy=fd(new Date());
+    click(e,'.ini-puntos');await sleep(5);cargarArchivo(e,{version:3,cierres:[],cats:['Beanies'],articulos:[{id:'A',cat:'Beanies',nombre:'Gorro A',precio:20,stock:10,creado:1}],ventas:[],productos:[],
+      encargos:[{id:'en1',cliente:'Ana',estado:'listo',creado:1,lineas:[{tipo:'medida',cat:'Beanies',nombre:'A medida',precio:30}]}],
+      calc:{hh:10,unidades:['ud','m','m2'],categorias:[{nombre:'Cinta',unidad:'m'}]},materias:[{id:'c1',categoria:'Cinta',nombre:'Negra',unidad:'m',stock:10,coste:2,creado:1}],
+      finanzas:[{id:'viejo',tipo:'gasto',importe:30,concepto:'',categoria:'Materia prima',metodo:'tarjeta',dia:hoy,ts:1}]});await sleep(60);click(e,'[data-a="rest-si"]');await sleep(250);
+    const G=(c,i)=>doc(u9,c,i),n=c=>docsDe(u9,c).length,c3=(k,v)=>set(e,'c3-'+k,v),st=()=>G('articulos','A').stock,mt=()=>G('materias','c1').stock;
+    const ini=async()=>{for(let i=0;i<8&&!hay(e,'.modulo');i++){if(hay(e,'[data-a="nav"][data-p="inicio"]'))click(e,'[data-a="nav"][data-p="inicio"]');else click(e,'[data-a="atras"]');await sleep(5);}};
+    const mod=async p=>{await ini();click(e,'.modulo[data-p="'+p+'"]');await sleep(5);};
+    const sel=async v=>{const x=W9.getElementById('c3-catSel');x.value=v;x.dispatchEvent(new e.window.Event('change',{bubbles:true}));await sleep(5);};
+    /* pulsa, se pierde la respuesta, vuelve la red y se pulsa otra vez */
+    const dos=async s=>{SERVER.sinRespuesta=true;click(e,s);await sleep(150);SERVER.caido=false;if(hay(e,s))click(e,s);await sleep(200);};
+    const carro=async()=>{await ini();click(e,'[data-a="modo"][data-m="venta"]');await sleep(5);click(e,'[data-a="cat"]');await sleep(5);click(e,'[data-a="art"]');await sleep(5);click(e,'[data-a="precio-ok"]');await sleep(5);};
+    await carro();click(e,'[data-a="ir"][data-p="pago"], [data-a="pago"][data-p="efectivo"]');await sleep(5);if(n('ventas')===0&&hay(e,'[data-a="pago"][data-p="efectivo"]')&&!SERVER.caido)await dos('[data-a="pago"][data-p="efectivo"]');
+    ok(n('ventas')===1&&st()===9,'7. venta con respuesta perdida: una sola venta y una sola pieza ('+n('ventas')+', '+st()+')');
+    const vid=docsDe(u9,'ventas')[0].id;
+    const ver=async id=>{await mod('menuVentas');click(e,'[data-a="ver"][data-id="'+id+'"]');await sleep(5);};
+    await ver(vid);click(e,'[data-a="dev"]');await sleep(5);await dos('[data-a="dev-si"][data-m="efectivo"]');
+    ok(n('ventas')===2&&st()===10,'7. devolución con respuesta perdida: una sola ('+n('ventas')+', '+st()+')');
+    const did=docsDe(u9,'ventas').find(x=>x.data.tipo==='devolucion').id;
+    await ver(did);click(e,'[data-a="ve-abrir"]');await sleep(5);set(e,'f-ve_precio_0','99');click(e,'[data-a="ve-guardar"]');await sleep(80);
+    ok(/más de lo que se cobró/.test(txt(e))&&G('ventas',did).total===-20,'una devolución no puede superar lo cobrado');
+    await carro();if(hay(e,'[data-a="ir"][data-p="pago"]')){click(e,'[data-a="ir"][data-p="pago"]');await sleep(5);}click(e,'[data-a="pago"][data-p="efectivo"]');await sleep(150);
+    const v2=docsDe(u9,'ventas').find(x=>x.data.tipo==='venta'&&x.id!==vid).id;ok(st()===9,'venta normal');
+    await ver(v2);set(e,'f-motivo','x');await dos('[data-a="anular"]');ok(!!G('ventas',v2).anulada&&st()===10,'anular con respuesta perdida: la pieza vuelve una vez ('+st()+')');
+    await ver(vid);click(e,'[data-a="venta-borrar"]');await sleep(5);await dos('[data-a="venta-borrar"]');ok(!G('ventas',vid)&&st()===10,'eliminar con respuesta perdida ('+st()+')');
+    await mod('menuVentas');click(e,'[data-a="ir"][data-p="encargos"]');await sleep(5);click(e,'[data-a="enc-abrir"]');await sleep(5);click(e,'[data-a="enc-cobrar"]');await sleep(80);
+    const nv=n('ventas'),sp=['[data-a="enc-pago"][data-m="efectivo"]','[data-a="enc-pago"][data-p="efectivo"]','[data-a="enc-pagar"][data-m="efectivo"]'].find(x=>hay(e,x));if(sp)await dos(sp);
+    ok(n('ventas')===nv+1&&G('encargos','en1').estado==='entregado','cobrar un encargo con respuesta perdida: una sola venta '+(sp||txt(e).slice(0,200)));
+    /* 1 */
+    await mod('finanzas');click(e,'[data-a="fin-abrir"]');await sleep(5);click(e,'[data-a="fin-lab"][data-v="si"]');await sleep(5);await sel('0');c3('nombre','Negra');c3('stock','5');c3('coste','30');await dos('[data-a="fin-guardar"]');
+    ok(mt()===15&&n('finanzas')===1,'1. gasto antiguo convertido en compra: suma una vez ('+mt()+')');
+    /* 3 */
+    if(hay(e,'[data-a="fin-guardar"]')){click(e,'[data-a="atras"]');await sleep(5);if(hay(e,'[data-a="fin-guardar"]'))click(e,'[data-a="atras"]');await sleep(5);}
+    await mod('finanzas');click(e,'[data-a="fin-abrir"]');await sleep(5);click(e,'[data-a="fin-borrar"]');await sleep(5);await dos('[data-a="fin-borrar"]');
+    ok(mt()===10&&(n('finanzas')===0||G('finanzas','viejo').borrado),'3. borrar la compra con respuesta perdida: resta una vez ('+mt()+')');
+    await mod('finanzas');ok(!hay(e,'[data-a="fin-abrir"]'),'3. y ya no sale en Finanzas');
+    /* 2 */
+    const lab=async()=>{await mod('calculo');if(!hay(e,'[data-a="c3-mp-nueva"]')&&!hay(e,'#c3-stock'))click(e,'[data-a="c3-tab"][data-t="mp"]');await sleep(5);};
+    await lab();click(e,'[data-a="c3-mp-nueva"]');await sleep(5);await sel('0');c3('nombre','Roja');c3('stock','7');c3('coste','14');click(e,'[data-a="c3-mp-gasto"][data-v="no"]');await sleep(5);await dos('[data-a="c3-mp-guardar"]');
+    const roja=docsDe(u9,'materias').filter(x=>x.data.nombre==='Roja');ok(roja.length===1&&roja[0].data.stock===7,'2. materia nueva con respuesta perdida: una vez ('+roja.map(x=>x.data.stock)+')');
+    /* 6 */
+    await lab();click(e,'[data-a="c3-mp-comprar"]');await sleep(5);c3('stock','100');c3('coste','1.200');const nf=n('finanzas');click(e,'[data-a="c3-mp-guardar"]');await sleep(80);ok(/no está claro/.test(txt(e))&&n('finanzas')===nf,'6. «1.200» no se guarda como 1,20 €: pregunta');
+    /* 5: abrir un gasto mientras se guarda la compra del Laboratorio */
+    c3('stock','1');c3('coste','2');const m0=docsDe(u9,'materias').reduce((a,x)=>a+x.data.stock,0);SERVER.lento=60;click(e,'[data-a="c3-mp-guardar"]');await sleep(5);
+    await ini();click(e,'.modulo[data-p="finanzas"]');await sleep(5);click(e,'[data-a="fin-nuevo"][data-v="gasto"]');await sleep(2);click(e,'[data-a="fin-cat"][data-v="Materia prima"]');await sleep(5);c3('nombre','escribiendo');await sleep(700);
+    ok(hay(e,'#c3-nombre')&&W9.getElementById('c3-nombre').value==='escribiendo'&&e.errs.length===0&&docsDe(u9,'materias').reduce((a,x)=>a+x.data.stock,0)===m0+1,'5. la compra termina sin cerrar el gasto que se está escribiendo '+e.errs.join('|'));
+    /* 4: guardar un gasto y ponerse a vender */
+    click(e,'[data-a="fin-lab"][data-v="no"]');await sleep(5);set(e,'f-fin_importe','9');click(e,'[data-a="fin-guardar"]');await sleep(2);click(e,'[data-a="atras"]');await sleep(2);await carro();await sleep(700);SERVER.lento=0;
+    ok(!/Movimientos/.test(txt(e))&&/20,00/.test(txt(e))&&docsDe(u9,'finanzas').some(x=>x.data.importe===9),'4. el gasto se guarda y la venta que se estaba anotando sigue ahí');
+    /* 9 */
+    click(e,'[data-a="inicio"]');await sleep(5);await mod('finanzas');click(e,'[data-a="fin-nuevo"][data-v="ingreso"]');await sleep(5);click(e,'[data-a="fin-cat-editar"]');click(e,'[data-a="fin-cat-quitar"][data-v="Dinero que pongo yo"]');await sleep(30);click(e,'[data-a="fin-cat-editar"]');click(e,'[data-a="fin-cat-nueva"]');set(e,'f-fin_nuevo','dinero que pongo yo');click(e,'[data-a="fin-cat-guardar"]');await sleep(30);
+    set(e,'f-fin_importe','500');click(e,'[data-a="fin-guardar"]');await sleep(60);ok(/500,00.€ tuyos/.test(txt(e)),'9. el dinero propio se reconoce aunque se vuelva a crear en minúsculas');
     ok(e.errs.length===0,'sin errores de JavaScript '+e.errs.join('|'));
   }
 
