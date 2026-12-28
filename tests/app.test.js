@@ -1014,6 +1014,36 @@ await mod('finanzas');if(d7.slice(0,7)===h7.slice(0,7))ok(/^40,00/.test(dat()[0]
     ok(e.errs.length===0,'sin errores de JavaScript '+e.errs.join('|'));
   }
 
+  seccion('Cobro cortado y ticket cambiado; eliminar a medias; varias devoluciones');
+  {
+    const uz='12121212-1212-4212-8212-121212121212';usuario('z@x.com',uz);
+    const e=abrir({});await sleep(60);await entrar(e,'z@x.com');const Wz=e.window.document;
+    const fd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),hoy=fd(new Date()),L=(a,p,x)=>Object.assign({articulo:a,cat:'Beanies',nombre:a,precio:p},x||{});
+    click(e,'.ini-puntos');await sleep(5);cargarArchivo(e,{version:3,cierres:[],cats:['Beanies'],articulos:[{id:'A',cat:'Beanies',nombre:'Gorro A',precio:20,stock:3,creado:2},{id:'B',cat:'Beanies',nombre:'Gorro B',precio:10,stock:2,creado:1}],
+      ventas:[{id:'z0',ts:1,dia:'2026-01-05',tipo:'venta',subtotal:40,descuento:0,total:40,efectivo:40,tarjeta:0,lineas:[L('A',20,{devuelta:true}),L('A',20,{devuelta:true})]},
+        {id:'z1',ts:2,dia:'2026-01-05',tipo:'devolucion',origen:'z0',subtotal:-20,descuento:0,total:-20,efectivo:-20,tarjeta:0,lineas:[L('A',20)]},{id:'z2',ts:3,dia:'2026-01-05',tipo:'devolucion',origen:'z0',subtotal:-20,descuento:0,total:-20,efectivo:-20,tarjeta:0,lineas:[L('A',20)]}]});
+    await sleep(60);click(e,'[data-a="rest-si"]');await sleep(250);
+    const G=(c,i)=>doc(uz,c,i),st=i=>G('articulos',i).stock,nuevas=()=>docsDe(uz,'ventas').filter(x=>x.data.dia===hoy);
+    const ini=async()=>{if(hay(e,'[data-a="inicio"]')){click(e,'[data-a="inicio"]');await sleep(5);}for(let i=0;i<8&&!hay(e,'.modulo');i++){if(hay(e,'[data-a="nav"][data-p="inicio"]'))click(e,'[data-a="nav"][data-p="inicio"]');else click(e,'[data-a="atras"]');await sleep(5);}};
+    const pieza=async id=>{click(e,'[data-a="cat"]');await sleep(5);click(e,'[data-a="art"][data-id="'+id+'"]');await sleep(5);click(e,'[data-a="precio-ok"]');await sleep(5);};
+    const pagar=async(p,corte)=>{if(hay(e,'[data-a="ir"][data-p="pago"]')){click(e,'[data-a="ir"][data-p="pago"]');await sleep(5);}if(corte)SERVER.sinRespuesta=true;click(e,'[data-a="pago"][data-p="'+p+'"]');await sleep(150);SERVER.caido=false;};
+    await ini();click(e,'[data-a="modo"][data-m="venta"]');await sleep(5);await pieza('A');await pagar('efectivo',true);
+    ok(/No se ha podido guardar/.test(txt(e))&&nuevas().length===1,'el cobro llega al servidor pero se corta la respuesta');
+    click(e,'[data-a="atras"]');await sleep(5);click(e,'[data-a="otro"]');await sleep(5);await pieza('B');await pagar('tarjeta');
+    let v=nuevas();ok(v.length===1&&v[0].data.total===30&&v[0].data.lineas.length===2&&v[0].data.tarjeta===30&&v[0].data.efectivo===0&&st('A')===2&&st('B')===1,'A. vale el ticket que se ve: '+JSON.stringify([v.map(x=>[x.data.total,x.data.efectivo,x.data.tarjeta]),st('A'),st('B')]));
+    ok(/Venta anotada: 30,00/.test(txt(e)),'A. y lo que dice la app es lo que se ha guardado');
+    await ini();click(e,'[data-a="modo"][data-m="venta"]');await sleep(5);await pieza('A');await pagar('efectivo');ok(nuevas().length===2&&st('A')===1,'la siguiente venta es otra');
+    /* eliminar a medias */
+    const id=nuevas().find(x=>x.data.total===20).id;await ini();click(e,'.modulo[data-p="menuVentas"]');await sleep(5);click(e,'[data-a="ver"][data-id="'+id+'"]');await sleep(5);click(e,'[data-a="venta-borrar"]');await sleep(5);
+    SERVER.sinRespuesta=true;click(e,'[data-a="venta-borrar"]');await sleep(150);SERVER.caido=false;e.window.dispatchEvent(new e.window.Event('focus'));await sleep(80);
+    await ini();click(e,'.modulo[data-p="menuVentas"]');await sleep(5);
+    ok(st('A')===2&&!hay(e,'[data-a="ver"][data-id="'+id+'"]')&&/^30,00/.test(Wz.querySelector('.resumen b').textContent),'B. una venta a medio eliminar ya no se ve ni cuenta');
+    /* varias devoluciones */
+    click(e,'[data-a="ir"][data-p="historico"]');await sleep(5);click(e,'[data-a="hist-orden"][data-v="fecha"]');await sleep(5);click(e,'[data-a="ver"][data-id="z1"]');await sleep(5);click(e,'[data-a="ve-abrir"]');await sleep(5);set(e,'f-ve_precio_0','40');click(e,'[data-a="ve-guardar"]');await sleep(80);
+    ok(/ya se han devuelto otros 20,00/.test(txt(e))&&G('ventas','z1').total===-20,'C. entre todas las devoluciones no se pasa de lo cobrado');
+    ok(e.errs.length===0,'sin errores de JavaScript '+e.errs.join('|'));
+  }
+
   seccion('Cerrar sesión');
   click(d,'[data-a="salir"]');await sleep(30);
   ok(SERVER.log.some(x=>x[0]==='signOut'&&x[1]==='local'),'cierra la sesión solo en este dispositivo');
