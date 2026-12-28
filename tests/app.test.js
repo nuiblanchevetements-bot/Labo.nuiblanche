@@ -773,6 +773,53 @@ const COPIA2={version:2,fecha:Date.now(),cats:['Beanies'],articulos:[{id:'old1',
     ok(e.errs.length===0,'sin errores de JavaScript '+e.errs.join('|'));
   }
 
+  seccion('Compras de materia prima: Finanzas <-> Laboratorio');
+  {
+    const u6='66666666-6666-4666-8666-666666666666';usuario('m@x.com',u6);
+    const e=abrir({});await sleep(60);await entrar(e,'m@x.com');const W6=e.window.document;
+    click(e,'.ini-puntos');await sleep(5);cargarArchivo(e,{version:3,articulos:[],ventas:[],cierres:[],productos:[],calc:{hh:10,unidades:['ud','m','m2'],categorias:[{nombre:'Tela',unidad:'m2'},{nombre:'Cinta',unidad:'m'}]},
+      materias:[{id:'t1',categoria:'Tela',nombre:'Pana',unidad:'m2',stock:4,coste:8,largo:2,ancho:2,creado:1},{id:'c1',categoria:'Cinta',nombre:'Negra',unidad:'m',stock:10,coste:0.5,creado:1}]});await sleep(60);
+    click(e,'[data-a="rest-si"]');await sleep(200);
+    const mt=i=>doc(u6,'materias',i),fz=()=>docsDe(u6,'finanzas').map(x=>Object.assign({_id:x.id},x.data));
+    const c3=(k,v)=>set(e,'c3-'+k,v),sel=(k,v)=>{const x=W6.getElementById('c3-'+k);x.value=v;x.dispatchEvent(new e.window.Event('change',{bubbles:true}));};
+    const fin=async()=>{await aInicio(e);if(!hay(e,'.modulo'))click(e,'[data-a="nav"][data-p="inicio"]');await sleep(5);click(e,'.modulo[data-p="finanzas"]');await sleep(5);};
+    await fin();click(e,'[data-a="fin-nuevo"][data-v="gasto"]');await sleep(5);click(e,'[data-a="fin-cat"][data-v="Materia prima"]');await sleep(5);
+    ok(['catSel','nombre','unidad','largo','ancho','stock','coste'].every(k=>W6.getElementById('c3-'+k))&&/Total de la compra/.test(txt(e))&&/Por unidad/.test(txt(e))&&!hay(e,'#f-fin_importe'),'el gasto de materia prima usa el mismo formulario del Laboratorio');
+    click(e,'[data-a="fin-guardar"]');await sleep(5);ok(/Elige la materia prima/.test(txt(e))&&fz().length===0,'sin elegirla: avisa y no guarda');
+    sel('catSel','0');await sleep(5);click(e,'[data-a="c3-mp-var"][data-id="t1"]');await sleep(5);
+    c3('largo','2');c3('ancho','2');c3('coste','40');
+    ok(/Al guardar tendrás 8 m2 a 9,00/.test(txt(e).replace(/\u00a0/g,' ')),'enseña cómo quedará el stock y el coste medio');
+    SERVER.siguienteFallo={message:'x',code:'500'};click(e,'[data-a="fin-guardar"]');await sleep(80);
+    ok(/No se ha podido guardar/.test(txt(e))&&fz().length===0&&mt('t1').stock===4&&W6.getElementById('c3-coste').value==='40','si falla no se guarda nada a medias y lo escrito sigue');
+    click(e,'[data-a="fin-guardar"]');await sleep(80);
+    let g=fz()[0];
+    ok(fz().length===1&&g.importe===40&&g.categoria==='Materia prima'&&g.mp.id==='t1'&&g.mp.cantidad===4,'gasto apuntado');
+    ok(mt('t1').stock===8&&mt('t1').coste===9&&docsDe(u6,'materias').length===2,'y sumado a la materia prima que ya había (8 m2 a 9 €)');
+    ok(/Tela · Pana, 4 m2/.test(txt(e)),'en la lista sale qué y cuánto');
+    click(e,'[data-a="fin-abrir"]');await sleep(5);ok(W6.getElementById('c3-stock').value==='4'&&!hay(e,'#c3-catSel')&&!hay(e,'[data-a="fin-cat"]'),'al modificarla salen cantidad y coste');
+    c3('stock','6');c3('coste','60');click(e,'[data-a="fin-guardar"]');await sleep(80);
+    ok(fz().length===1&&fz()[0].importe===60&&mt('t1').stock===10&&mt('t1').coste===9.2,'modificar la compra corrige stock y coste ('+mt('t1').stock+' a '+mt('t1').coste+')');
+    click(e,'[data-a="fin-abrir"]');await sleep(5);click(e,'[data-a="fin-borrar"]');await sleep(5);ok(/borrar y restar 6 m2/.test(txt(e)),'al borrar avisa de que se resta');
+    click(e,'[data-a="fin-borrar"]');await sleep(80);ok(fz().length===0&&mt('t1').stock===4&&mt('t1').coste===8,'borrar la compra deja la materia prima como estaba');
+    click(e,'[data-a="fin-nuevo"][data-v="gasto"]');await sleep(5);click(e,'[data-a="fin-cat"][data-v="Materia prima"]');click(e,'[data-a="fin-lab"][data-v="no"]');await sleep(5);
+    set(e,'f-fin_importe','12');click(e,'[data-a="fin-guardar"]');await sleep(60);ok(fz().length===1&&!fz()[0].mp&&mt('t1').stock===4,'«ya está sumada»: solo el dinero');
+    click(e,'[data-a="fin-nuevo"][data-v="gasto"]');await sleep(5);click(e,'[data-a="fin-cat"][data-v="Materia prima"]');await sleep(5);sel('catSel','1');await sleep(5);c3('nombre',' negra ');sel('unidad','ud');await sleep(5);c3('stock','5');c3('coste','1');click(e,'[data-a="fin-guardar"]');await sleep(20);
+    ok(/medida en m\./.test(txt(e))&&fz().length===1,'unidad distinta de la que ya hay: avisa');
+    click(e,'[data-a="atras"]');await sleep(5);await aInicio(e);if(!hay(e,'.modulo'))click(e,'[data-a="nav"][data-p="inicio"]');click(e,'.modulo[data-p="calculo"]');await sleep(5);
+    if(!hay(e,'[data-a="c3-mp-nueva"]'))click(e,'[data-a="c3-tab"][data-t="mp"]');await sleep(5);
+    ok(hay(e,'[data-a="c3-mp-nueva"]'),'salir del gasto no deja el formulario abierto en el Laboratorio');
+    click(e,'[data-a="c3-mp-nueva"]');await sleep(5);sel('catSel','nueva');await sleep(5);c3('catNueva','Borrego');c3('nombre','Blanco');click(e,'[data-a="c3-mp-modo"][data-m="ud"]');await sleep(5);
+    c3('stock','3');c3('coste','7,5');click(e,'[data-a="c3-mp-met"][data-v="efectivo"]');await sleep(5);click(e,'[data-a="c3-mp-guardar"]');await sleep(100);
+    g=fz().find(x=>x.mp);const nb=docsDe(u6,'materias').find(x=>x.data.categoria==='Borrego');
+    ok(nb&&nb.data.stock===3&&nb.data.coste===7.5&&g&&g.importe===22.5&&g.metodo==='efectivo'&&g.mp.id===nb.id,'al añadirla en el Laboratorio, el gasto se apunta solo en Finanzas');
+    ok(doc(u6,'config','calc').categorias.some(c=>c.nombre==='Borrego'),'y la materia prima nueva queda creada');
+    click(e,'[data-a="c3-mp-comprar"][data-id="c1"]');await sleep(5);ok(W6.getElementById('c3-nombre').value==='Negra'&&W6.getElementById('c3-unidad').value==='m','«Comprar más» sale ya rellenado');
+    c3('stock','10');c3('coste','10');click(e,'[data-a="c3-mp-guardar"]');await sleep(80);ok(mt('c1').stock===20&&mt('c1').coste===0.75&&docsDe(u6,'finanzas').length===3,'y suma sin duplicar');
+    click(e,'[data-a="c3-mp-nueva"]');await sleep(5);sel('catSel','1');await sleep(5);c3('nombre','Roja');c3('stock','2');c3('coste','2');click(e,'[data-a="c3-mp-gasto"][data-v="no"]');await sleep(5);click(e,'[data-a="c3-mp-guardar"]');await sleep(80);
+    ok(docsDe(u6,'materias').some(x=>x.data.nombre==='Roja')&&docsDe(u6,'finanzas').length===3,'«solo sumar el stock» no apunta gasto');
+    ok(e.errs.length===0,'sin errores de JavaScript '+e.errs.join('|'));
+  }
+
   seccion('Cerrar sesión');
   click(d,'[data-a="salir"]');await sleep(30);
   ok(SERVER.log.some(x=>x[0]==='signOut'&&x[1]==='local'),'cierra la sesión solo en este dispositivo');

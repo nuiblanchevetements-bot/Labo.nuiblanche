@@ -1341,7 +1341,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
   function limpiar(){
     S.modo=null;S.cat=null;S.art=null;S.foto=null;S.blob=null;S.mini=null;S.precio='';S.precioDef=false;S.uds=1;S.f={};S.carro=[];
     S.ocupado=false;S.nuevaCat=false;S.ver=null;S.dev=null;S.exp=null;S.recierre=false;S.editCats=false;S.quitar=null;S.borrarArt=null;S.borrarTodo=false;S.edit=null;S.repo=null;S.repoFrom=null;S.borrarV=false;S.rest=null;
-    S.enc=null;S.encLineas=null;S.encEstado=null;S.encOrigen=null;S.encMedida=false;S.encBorrar=false;S.encPlantilla=false;S.encCat='';S.hCat='';S.ve=null;S.verDe='';sugVaciar();
+    S.enc=null;S.encLineas=null;S.encEstado=null;S.encOrigen=null;S.encMedida=false;S.encBorrar=false;S.encPlantilla=false;S.encCat='';S.hCat='';S.ve=null;S.verDe='';finFuera();sugVaciar();
   }
   function ir(p){S.pant=p;S.aviso=null;S.addOpc=null;pintar();window.scrollTo(0,0);}
   /* menú al que vuelve cada pantalla */
@@ -2669,10 +2669,11 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
 
   /* ========== pestaña MATERIA PRIMA ========== */
   function c3NotaMP(){
-    var f=S.c3.f,u=esc(f.unidad||'ud'),s=c3Num(f.stock),c=c3Num(f.coste),l=c3Num(f.largo),a=c3Num(f.ancho),h=[];
+    var f=S.c3.f,u=esc(f.unidad||'ud'),s=c3Num(f.stock),c=c3Num(f.coste),l=c3Num(f.largo),a=c3Num(f.ancho),h=[],compra=c3EsCompra();
     if(f.unidad==='m2'&&l>0&&a>0)h.push('Tela comprada: '+c3Cant(l)+' m × '+c3Cant(a)+' m = <b>'+c3Cant(l*a)+' m2</b>');
-    if(f.costeModo==='total'){h.push(s>0?'Precio por '+u+': <b>'+euros(c/s)+'</b> ('+euros(c)+' ÷ '+c3Cant(s)+' '+u+')':'Escribe el stock para calcular el precio por '+u+'.');}
-    else if(s>0&&c>0)h.push('Valor del stock: '+euros(c*s));
+    if(f.costeModo==='total'){h.push(s>0?'Precio por '+u+': <b>'+euros(c/s)+'</b> ('+euros(c)+' ÷ '+c3Cant(s)+' '+u+')':'Escribe '+(compra?'la cantidad':'el stock')+' para calcular el precio por '+u+'.');}
+    else if(s>0&&c>0)h.push((compra?'Coste total: ':'Valor del stock: ')+euros(c*s));
+    if(compra)h=h.concat(c3NotaCompra(s,c));
     return h.join('<br>');
   }
   function c3FormMP(){
@@ -2686,27 +2687,142 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     }
     if(f.categoria&&!nueva&&!fam)sel+='<option value="" selected>'+esc(f.categoria)+'</option>';
     sel+='<option value="nueva"'+(nueva?' selected':'')+'>+ Nueva materia prima…</option>';
-    return '<h2>'+(S.c3.mpForm.id?'Modificar materia prima':'Añadir materia prima')+'</h2>'+
-      '<div class="fila"><label for="c3-catSel">Materia prima</label><select class="campo" id="c3-catSel" data-c3="catSel">'+sel+'</select></div>'+
+    var fin=S.c3.mpForm.fin,compra=c3EsCompra(),fija=S.c3.mpForm.fija,vars='';
+    if(compra&&!nueva&&f.categoria){
+      D.materias.forEach(function(m){if(m.categoria===f.categoria&&limpio(m.nombre))vars+='<button class="chip'+(limpio(m.nombre).toLowerCase()===limpio(f.nombre).toLowerCase()?' sel':'')+'" data-a="c3-mp-var" data-id="'+esc(m.id)+'"'+o+'>'+esc(m.nombre)+'</button>';});
+      if(vars)vars='<p class="tenue" style="margin:10px 0 6px">Si ya la tienes, tócala y se suma a la que hay:</p><div class="chips">'+vars+'</div>';
+    }
+    return (fin?'':'<h2>'+(S.c3.mpForm.id?'Modificar materia prima':'Añadir materia prima')+'</h2>')+
+      (fija?'<p style="margin:14px 0 0"><b>'+esc(fija)+'</b></p>':'<div class="fila"><label for="c3-catSel">Materia prima</label><select class="campo" id="c3-catSel" data-c3="catSel">'+sel+'</select></div>'+
       (nueva?c3Inp('catNueva','Nombre de la materia prima nueva',false,'Pana, Borrego, Cinta…')+
-             '<p class="tenue">Se guarda con la unidad que elijas abajo. La próxima vez que la elijas saldrá con esa unidad.</p>':'')+
+             '<p class="tenue">Se guarda con la unidad que elijas abajo. La próxima vez que la elijas saldrá con esa unidad.</p>':'')+vars+
       c3Inp('nombre','Nombre para diferenciarla (color, tipo…)',false,'Verde, Leopardo, 2 cm…')+
       '<div class="fila"><label for="c3-unidad">Unidad de medida</label><select class="campo" id="c3-unidad" data-c3="unidad">'+ops+'</select></div>'+
       (fam&&fam.unidad!==f.unidad?'<button class="enlace ok" data-a="c3-cat-actualizar"'+o+' style="padding-left:0">Usar siempre '+esc(f.unidad)+' para '+esc(fam.nombre)+'</button><br>':'')+
       (S.c3.addUnidad
         ?c3Inp('uNueva','Nueva unidad',false,'kg, l, cm…')+'<div class="dos"><button class="accion sec" data-a="c3-u-add" style="margin-top:0">Guardar unidad</button><button class="accion sec" data-a="c3-mp-u-no" style="margin-top:0">Cancelar</button></div>'
-        :'<button class="enlace ok" data-a="c3-mp-u-si" style="padding-left:0">+ Añadir unidad</button>')+
+        :'<button class="enlace ok" data-a="c3-mp-u-si" style="padding-left:0">+ Añadir unidad</button>'))+
       (m2?'<div class="dos">'+c3Inp('largo','Largo:',true,'metros, p. ej. 3')+c3Inp('ancho','Ancho:',true,'metros, p. ej. 1,5')+'</div>':'')+
-      c3Inp('stock',m2?'Stock (m2)':'Stock',true,'0')+
+      c3Inp('stock',(compra?'Cantidad comprada':'Stock')+(m2||compra?' ('+esc(f.unidad||'ud')+')':''),true,'0')+
       '<div class="fila"><label>¿Cómo es el coste?</label><div class="esc-sel">'+
-        '<button data-a="c3-mp-modo" data-m="total"'+(tot?' class="act"':'')+'>Total del stock</button>'+
+        '<button data-a="c3-mp-modo" data-m="total"'+(tot?' class="act"':'')+'>'+(compra?'Total de la compra':'Total del stock')+'</button>'+
         '<button data-a="c3-mp-modo" data-m="ud"'+(tot?'':' class="act"')+'>Por unidad</button></div></div>'+
-      c3Inp('coste',tot?'Coste total de todo el stock (€)':'Coste por '+(f.unidad||'unidad')+' (€)',true,'0,00')+
+      c3Inp('coste',tot?(compra?'Coste total de lo que has comprado (€)':'Coste total de todo el stock (€)'):'Coste por '+(f.unidad||'unidad')+' (€)',true,'0,00')+
       '<p class="tenue" id="c3-mp-vivo">'+c3NotaMP()+'</p>'+
-      '<p class="tenue">El stock se puede corregir aquí a mano en cualquier momento.</p>'+
+      (fin?'':(S.c3.mpForm.id?'<p class="tenue">El stock se puede corregir aquí a mano en cualquier momento. No apunta ningún gasto.</p>':c3GastoMP(o))+
       '<button class="accion" data-a="c3-mp-guardar"'+o+'>'+(S.ocupado?'Guardando…':'Guardar')+'</button>'+
-      '<button class="accion sec" data-a="c3-mp-cancelar"'+o+'>Cancelar</button>';
+      '<button class="accion sec" data-a="c3-mp-cancelar"'+o+'>Cancelar</button>');
   }
+  /* ---- compras de materia prima: lo mismo desde el Laboratorio y desde Finanzas ----
+     Una compra es un gasto en "finanzas" con mp:{id,nombre,cantidad,unidad,ud,modo}, y suma la cantidad a la materia prima.
+     Si ya había, el coste por unidad pasa a ser la media de lo que había y lo comprado. */
+  var FIN_MP='Materia prima';
+  function c3EsCompra(){var m=S.c3.mpForm;return !!(m&&!m.id&&(m.fin||S.c3.f.gasto!=='no'));}
+  function c3Variante(fam,nombre){
+    var i,m;fam=limpio(fam).toLowerCase();nombre=limpio(nombre).toLowerCase();
+    for(i=0;i<D.materias.length;i++){m=D.materias[i];if(limpio(m.categoria).toLowerCase()===fam&&limpio(m.nombre).toLowerCase()===nombre)return m;}
+    return null;
+  }
+  /* cambia una compra de q0 a c0 €/ud por otra de q1 a c1 (compra nueva: q0=0; borrada: q1=0) */
+  function mpAplicar(m,q0,c0,q1,c1){
+    var st=Number(m.stock)||0,c=Number(m.coste)||0,dq=q1-q0,n,v;
+    if(q0>0&&st>0)c+=(c1-c0)*Math.min(q0,st)/st;
+    if(dq>=0){n=st+dq;c=(n>0&&st>0&&c>0)?(st*c+dq*c1)/n:c1;}
+    else{n=Math.max(0,st+dq);v=st*c+dq*c1;if(n>0&&v>0)c=v/n;}
+    return {stock:c3R4(n),coste:c3R4(c)};
+  }
+  function c3NotaCompra(s,c){
+    var f=S.c3.f,fm=S.c3.mpForm,h=[],ud=f.costeModo==='total'?(s>0?c/s:0):c,m,r;
+    if(fm.fija)return h;
+    if(f.catModo==='nueva'?!limpio(f.catNueva):!f.categoria)return h;
+    m=c3Variante(f.catModo==='nueva'?f.catNueva:f.categoria,f.nombre);
+    if(!m)h.push('Se creará como materia prima nueva en el Laboratorio.');
+    else if(m.unidad!==f.unidad)h.push('Ya la tienes medida en '+esc(m.unidad)+': elige esa unidad para poder sumarla.');
+    else{
+      h.push('Ahora tienes '+c3Cant(m.stock)+' '+esc(m.unidad)+' a '+euros(m.coste)+'.');
+      if(s>0&&ud>0){r=mpAplicar(m,0,0,s,ud);h.push('Al guardar tendrás <b>'+c3Cant(r.stock)+' '+esc(m.unidad)+'</b> a '+euros(r.coste)+' de media.');}
+    }
+    return h;
+  }
+  /* lee y comprueba el formulario; devuelve {mal:'…'} o los datos de la compra */
+  function c3LeerCompra(){
+    var f=S.c3.f,fija=S.c3.mpForm.fija,cfg=C3D.cfg(),fam='',nueva=false,i,q,c,tot,m;
+    if(!fija){
+      if(f.catModo==='nueva'){
+        fam=limpio(f.catNueva).slice(0,30);if(!fam)return {mal:'Escribe el nombre de la materia prima nueva (por ejemplo, Pana).'};
+        nueva=true;for(i=0;i<cfg.categorias.length;i++){if(String(cfg.categorias[i].nombre).toLowerCase()===fam.toLowerCase()){fam=cfg.categorias[i].nombre;nueva=false;}}
+      }else fam=limpio(f.categoria);
+      if(!fam)return {mal:'Elige la materia prima, o crea una con "+ Nueva materia prima…".'};
+    }
+    if(!c3Ok(f.stock)||!c3Ok(f.coste)||(f.unidad==='m2'&&(!c3Ok(f.largo)||!c3Ok(f.ancho))))return {mal:'Cantidad, coste, largo y ancho deben ser números (0,7 o 0.7).'};
+    q=c3Num(f.stock);c=c3Num(f.coste);
+    if(!(q>0))return {mal:'Escribe la cantidad que has comprado.'};
+    if(!(c>0))return {mal:'Escribe cuánto te ha costado.'};
+    tot=f.costeModo==='total';
+    m=fija?null:c3Variante(fam,f.nombre);
+    if(m&&m.unidad!==f.unidad)return {mal:c3NomMP(m)+' ya está en el Laboratorio medida en '+m.unidad+'. Elige esa unidad para poder sumarla.'};
+    if(r2(tot?c:c*q)<=0)return {mal:'El coste es demasiado pequeño para apuntarlo como gasto.'};
+    return {fam:fam,nueva:nueva,nombre:limpio(f.nombre),unidad:f.unidad,q:q,ud:tot?c3R4(c/q):c,total:r2(tot?c:c*q),modo:tot?'total':'ud',largo:c3Num(f.largo),ancho:c3Num(f.ancho),mat:m};
+  }
+  /* varios documentos en una sola escritura: en la nube se guardan todos o ninguno */
+  function guardarJuntos(filas){
+    var p=Promise.resolve();
+    if(NUBE){
+      var u=filas.map(function(x){var d=sbLimpia(x.data);(SBS.cache[x.col]=SBS.cache[x.col]||{})[x.id]=d;return {user_id:SBS.user.id,col:x.col,id:x.id,data:d};});
+      filas.forEach(function(x){sbAvisar(x.col);});
+      return sbPend(SBS.cli.from('docs').upsert(u,{onConflict:'user_id,col,id'}).then(sbOk));
+    }
+    filas.forEach(function(x){p=p.then(function(){return poner(x.col,x.id,x.data);});});
+    return p;
+  }
+  function sinId(o){var d=copia(o);delete d.id;return d;}
+  /* mov: datos del gasto (dia, ts, metodo, concepto…); id: el del gasto si se está modificando; viejo: su mp anterior */
+  function guardarCompra(d,mov,id,viejo){
+    var filas=[],m=viejo?buscarEn('materias',viejo.id):d.mat,mid=viejo?viejo.id:(m?m.id:nuevoId()),n,x,cfg,p=Promise.resolve();
+    if(m){
+      n=sinId(m);x=mpAplicar(m,viejo?viejo.cantidad:0,viejo?viejo.ud:0,d.q,d.ud);n.stock=x.stock;n.coste=x.coste;
+      if(n.unidad==='m2'&&d.largo>0&&d.ancho>0){n.largo=d.largo;n.ancho=d.ancho;}
+      filas.push({col:'materias',id:mid,data:n});
+    }else if(!viejo){
+      n={nombre:d.nombre,unidad:d.unidad,stock:c3R4(d.q),coste:d.ud,categoria:d.fam,creado:Date.now()};
+      if(d.unidad==='m2'){n.largo=d.largo;n.ancho=d.ancho;}
+      filas.push({col:'materias',id:mid,data:n});
+    }
+    mov.tipo='gasto';mov.importe=d.total;mov.categoria=FIN_MP;
+    mov.mp={id:mid,nombre:viejo?viejo.nombre:c3NomMP(n),cantidad:d.q,unidad:viejo?viejo.unidad:d.unidad,ud:d.ud,modo:d.modo};
+    filas.push({col:'finanzas',id:id||nuevoId(),data:mov});
+    if(d.nueva){cfg=C3D.cfg();cfg.categorias.push({nombre:d.fam,unidad:d.unidad});p=C3D.guardarCfg(cfg);}
+    return p.then(function(){return guardarJuntos(filas);}).then(function(){
+      return mov.mp.nombre+': '+c3Cant(d.q)+' '+mov.mp.unidad+' por '+euros(d.total)+'.'+(n?' Ahora tienes '+c3Cant(n.stock)+' '+n.unidad+' en el Laboratorio.':'');
+    });
+  }
+  function finTs(f,m){
+    var pz=f.split('-'),d=new Date();
+    return m&&m.dia===f?m.ts:new Date(+pz[0],+pz[1]-1,+pz[2],d.getHours(),d.getMinutes(),d.getSeconds()).getTime();
+  }
+  function finFechaMal(f){return !/^\d{4}-\d{2}-\d{2}$/.test(f||'')?'Elige la fecha.':(f>dia(new Date())?'La fecha no puede ser posterior a hoy.':'');}
+  function c3FormVacio(){return {nombre:'',unidad:'m2',stock:'',coste:'',costeModo:'total',largo:'',ancho:'',categoria:'',catModo:'',catNueva:''};}
+  /* en el Laboratorio: ¿se apunta también el gasto? */
+  function c3GastoMP(o){
+    var f=S.c3.f,si=f.gasto!=='no',h;
+    h='<div class="fila"><label>¿Apuntar el gasto en Finanzas?</label><div class="chips">'+
+      '<button class="chip'+(si?' sel':'')+'" data-a="c3-mp-gasto" data-v="si" aria-pressed="'+si+'"'+o+'>Sí, la he comprado</button>'+
+      '<button class="chip'+(si?'':' sel')+'" data-a="c3-mp-gasto" data-v="no" aria-pressed="'+!si+'"'+o+'>No, solo sumar el stock</button></div></div>';
+    if(!si)return h;
+    h+=campo('fin_fecha','Fecha de la compra','fecha')+'<div class="fila"><label>Cómo se ha pagado</label><div class="chips">';
+    FIN_MET.forEach(function(m){h+='<button class="chip'+((f.met||'tarjeta')===m[0]?' sel':'')+'" data-a="c3-mp-met" data-v="'+m[0]+'" aria-pressed="'+((f.met||'tarjeta')===m[0])+'"'+o+'>'+m[1]+'</button>';});
+    return h+'</div></div>';
+  }
+  C3A['c3-mp-gasto']=function(el){S.c3.f.gasto=el.getAttribute('data-v');pintar();};
+  C3A['c3-mp-met']=function(el){S.c3.f.met=el.getAttribute('data-v');pintar();};
+  C3A['c3-mp-var']=function(el){
+    var m=buscarEn('materias',el.getAttribute('data-id')),f=S.c3.f;if(!m)return;
+    f.nombre=m.nombre||'';f.unidad=m.unidad;if(m.unidad==='m2'&&m.ancho&&!limpio(f.ancho))f.ancho=c3Txt(m.ancho);pintar();
+  };
+  C3A['c3-mp-comprar']=function(el){
+    var m=buscarEn('materias',el.getAttribute('data-id'));if(!m)return;
+    C3A['c3-mp-nueva']();S.c3.f.categoria=m.categoria||'';S.c3.f.nombre=m.nombre||'';S.c3.f.unidad=m.unidad;if(m.unidad==='m2'&&m.ancho)S.c3.f.ancho=c3Txt(m.ancho);pintar();
+  };
   function c3Categorias(){
     var l=C3D.cfg().categorias,i,x,n,h='<h2>Materias primas y su unidad</h2>'+
       '<p class="tenue">Se crean al añadir una materia prima con "+ Nueva materia prima…". Cada una recuerda su unidad: al elegirla, sale con esa unidad.</p>';
@@ -2745,6 +2861,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
       m=l[i];fam=limpio(m.categoria);nom=limpio(m.nombre);
       filas+='<tr><td><b>'+esc(fam||nom||'Materia prima')+'</b>'+(fam&&nom&&nom.toLowerCase()!==fam.toLowerCase()?'<br><span class="hora">'+esc(nom)+'</span>':'')+'</td>'+
         '<td>'+c3Cant(m.stock)+' '+esc(m.unidad)+'</td><td>'+euros(m.coste)+' / '+esc(m.unidad)+'</td><td>'+
+        (fam?'<button class="enlace ok" data-a="c3-mp-comprar" data-id="'+esc(m.id)+'">Comprar más</button>':'')+
         '<button class="enlace ok" data-a="c3-mp-editar" data-id="'+esc(m.id)+'">Modificar</button>'+
         (c.borrar===m.id
           ?'<button class="enlace c3-rojo" data-a="c3-mp-borrar" data-id="'+esc(m.id)+'">¿Seguro?</button><button class="enlace ok" data-a="c3-mp-borrar-no">No</button>'
@@ -2755,10 +2872,20 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
       c3Categorias()+c3Unidades();
   }
   C3A['c3-tab']=function(el){S.c3.tab=el.getAttribute('data-t');S.c3.mpForm=null;S.c3.borrar=null;S.c3.uRen=null;S.c3.prodForm=null;S.c3.prodBorrar=null;S.c3.verFaltan=null;S.c3.addTipo=false;S.c3.picker=false;S.c3.fab=1;S.c3.addUnidad=false;S.c3.catBorrar=null;S.c3.f={};pintar();};
-  C3A['c3-mp-nueva']=function(){S.c3.mpForm={id:null};S.c3.borrar=null;S.c3.addUnidad=false;S.c3.f={nombre:'',unidad:'m2',stock:'',coste:'',costeModo:'total',largo:'',ancho:'',categoria:'',catModo:'',catNueva:''};pintar();window.scrollTo(0,0);};
+  C3A['c3-mp-nueva']=function(){S.c3.mpForm={id:null};S.c3.borrar=null;S.c3.addUnidad=false;S.c3.f=c3FormVacio();S.f.fin_fecha=dia(new Date());pintar();window.scrollTo(0,0);};
   C3A['c3-mp-editar']=function(el){var m=C3D.uno('materias',el.getAttribute('data-id'));if(!m)return;S.c3.mpForm={id:m.id};S.c3.borrar=null;S.c3.addUnidad=false;S.c3.f={nombre:m.nombre,unidad:m.unidad,stock:c3Txt(m.stock),coste:c3Txt(m.coste),costeModo:'ud',largo:c3Txt(m.largo),ancho:c3Txt(m.ancho),categoria:m.categoria||'',catModo:'',catNueva:''};pintar();window.scrollTo(0,0);};
   C3A['c3-mp-cancelar']=function(){S.c3.mpForm=null;S.c3.addUnidad=false;S.c3.f={};pintar();};
   C3A['c3-mp-guardar']=function(){
+    if(S.ocupado)return;
+    if(c3EsCompra()){
+      var d=c3LeerCompra(),fe=S.f.fin_fecha,x=d.mal||finFechaMal(fe);
+      if(x){S.aviso=x;pintar();window.scrollTo(0,0);return;}
+      S.ocupado=true;S.aviso=null;pintar();
+      guardarCompra(d,{concepto:'',metodo:S.c3.f.met||'tarjeta',dia:fe,ts:finTs(fe,null),creado:Date.now()},null,null).then(function(t){
+        S.ocupado=false;S.c3.mpForm=null;S.c3.f={};S.hecho=t+' Gasto apuntado en Finanzas.';pintar();window.scrollTo(0,0);
+      },fallo);
+      return;
+    }
     var f=S.c3.f,id=S.c3.mpForm&&S.c3.mpForm.id,m2=f.unidad==='m2',nombre=limpio(f.nombre),cfg=C3D.cfg(),fam='',nueva=false,i,data,p,stock,coste;
     if(f.catModo==='nueva'){
       fam=limpio(f.catNueva).slice(0,30);
@@ -3289,7 +3416,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     });
     D.finanzas.forEach(function(m){
       var ing=m.tipo==='ingreso',n=Number(m.importe)||0;
-      out.push({id:m.id,venta:false,dia:m.dia,ts:m.ts||0,importe:r2(ing?n:-n),ingreso:ing,origen:m.categoria||'',categoria:m.categoria||'',concepto:m.concepto||m.categoria||'',metodo:finMetodo(m.metodo)});
+      out.push({id:m.id,venta:false,dia:m.dia,ts:m.ts||0,importe:r2(ing?n:-n),ingreso:ing,origen:m.categoria||'',categoria:m.categoria||'',concepto:m.concepto||(m.mp?m.mp.nombre+', '+c3Cant(m.mp.cantidad)+' '+m.mp.unidad:'')||m.categoria||'',metodo:finMetodo(m.metodo)});
     });
     return out;
   }
@@ -3335,15 +3462,21 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     return h+(filas?'<ul class="lista">'+filas+'</ul>'+(l.length>300?'<p class="tenue" style="margin-top:8px">Salen los 300 últimos.</p>':'')+'<p class="tenue" style="margin-top:8px">Toca un movimiento para verlo o modificarlo.</p>':'<div class="vacio">No hay movimientos aquí todavía.</div>');
   }
   function finAbrir(tipo,m){
-    FIN.mov={id:m?m.id:null,tipo:tipo,cat:m?m.categoria:'',met:m?m.metodo:'tarjeta',borrar:false,nueva:false,editar:false};
+    FIN.mov={id:m?m.id:null,tipo:tipo,cat:m?m.categoria:'',met:m?m.metodo:'tarjeta',borrar:false,nueva:false,editar:false,lab:!m||!!m.mp,mp:m&&m.mp?m.mp:null};
+    S.c3.mpForm={id:null,fin:true,fija:FIN.mov.mp?FIN.mov.mp.nombre:''};S.c3.addUnidad=false;S.c3.f=c3FormVacio();
+    if(FIN.mov.mp){S.c3.f.unidad=m.mp.unidad;S.c3.f.stock=c3Txt(m.mp.cantidad);S.c3.f.costeModo=m.mp.modo==='ud'?'ud':'total';S.c3.f.coste=c3Txt(m.mp.modo==='ud'?m.mp.ud:m.importe);}
     S.f.fin_importe=m?String(m.importe).replace('.',','):'';S.f.fin_concepto=m?(m.concepto||''):'';S.f.fin_fecha=m?m.dia:dia(new Date());
     ir('finMov');
   }
+  function finConLab(){var e=FIN.mov;return !!(e&&e.tipo==='gasto'&&(e.mp||(e.cat===FIN_MP&&e.lab)));}
+  function finFuera(){if(S.c3&&S.c3.mpForm&&S.c3.mpForm.fin){S.c3.mpForm=null;S.c3.f={};S.c3.addUnidad=false;}}
   function pFinMov(){
     var e=FIN.mov,h=cabecera(true,true)+avisos(),o=S.ocupado?' disabled':'',l;
     if(!e||(e.id&&!buscarEn('finanzas',e.id)&&!S.ocupado))return h+'<div class="vacio">Este movimiento ya no está disponible.</div>';
     l=finLista(e.tipo);if(!e.editar&&e.cat&&l.indexOf(e.cat)<0)l.push(e.cat);
-    h+='<h1>'+(e.id?'Modificar ':'Añadir ')+e.tipo+'</h1>'+campo('fin_importe','Importe (€)','dec','0,00')+'<div class="fila"><label>'+(e.tipo==='gasto'?'En qué lo has gastado':'De dónde viene')+'</label><div class="chips">';
+    h+='<h1>'+(e.id?'Modificar ':'Añadir ')+e.tipo+'</h1>'+(finConLab()?'':campo('fin_importe','Importe (€)','dec','0,00'));
+    if(!e.mp){
+    h+='<div class="fila"><label>'+(e.tipo==='gasto'?'En qué lo has gastado':'De dónde viene')+'</label><div class="chips">';
     if(e.editar){
       l.forEach(function(c){h+='<button class="chip" data-a="fin-cat-quitar" data-v="'+esc(c)+'" aria-label="Quitar '+esc(c)+'"'+o+'>'+esc(c)+' <span style="color:var(--aviso);font-weight:600" aria-hidden="true">✕</span></button>';});
       h+='<button class="chip sel" data-a="fin-cat-editar"'+o+'>Listo</button></div><p class="tenue" style="margin:4px 0 0">Toca un motivo para quitarlo. Lo que ya tengas apuntado con él no cambia.</p><div>';
@@ -3351,17 +3484,20 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     if(!e.editar)h+='<button class="chip det" data-a="fin-cat-nueva"'+o+'>+ Añadir motivo</button><button class="chip det" data-a="fin-cat-editar"'+o+'>Quitar motivos</button>';
     h+='</div>'+(e.nueva&&!e.editar?campo('fin_nuevo','Motivo nuevo','text',e.tipo==='gasto'?'Por ejemplo, Gasolina':'Por ejemplo, Talleres')+
       '<div class="dos" style="margin-top:8px"><button class="accion sec" data-a="fin-cat-guardar" style="margin-top:0"'+o+'>Guardar motivo</button><button class="accion sec" data-a="fin-cat-cancelar" style="margin-top:0"'+o+'>Cancelar</button></div>':'');
-    h+='</div>'+(e.cat==='Materia prima'?'<p class="tenue">Por ahora esto apunta solo el dinero: suma la cantidad en el Laboratorio.</p>':'')+
-      campo('fin_concepto','Descripción (opcional)','text',e.tipo==='gasto'?'Por ejemplo, puesto del mercado de Navidad':'Por ejemplo, ayuda de la región')+campo('fin_fecha','Fecha','fecha')+
+    h+='</div>';
+    }
+    if(e.tipo==='gasto'&&e.cat===FIN_MP&&!e.mp&&!e.editar)h+='<div class="fila"><label>¿Sumarla al Laboratorio?</label><div class="chips"><button class="chip'+(e.lab?' sel':'')+'" data-a="fin-lab" data-v="si" aria-pressed="'+e.lab+'"'+o+'>Sí, sumar al stock</button><button class="chip'+(e.lab?'':' sel')+'" data-a="fin-lab" data-v="no" aria-pressed="'+!e.lab+'"'+o+'>No, ya está sumada</button></div></div>';
+    if(finConLab()&&!e.editar)h+=c3FormMP();
+    h+=campo('fin_concepto','Descripción (opcional)','text',e.tipo==='gasto'?'Por ejemplo, puesto del mercado de Navidad':'Por ejemplo, ayuda de la región')+campo('fin_fecha','Fecha','fecha')+
       '<div class="fila"><label>Cómo se ha pagado</label><div class="chips">';
     FIN_MET.forEach(function(m){h+='<button class="chip'+(e.met===m[0]?' sel':'')+'" data-a="fin-met" data-v="'+m[0]+'" aria-pressed="'+(e.met===m[0])+'"'+o+'>'+m[1]+'</button>';});
     h+='</div></div><button class="accion" data-a="fin-guardar"'+o+'>'+(S.ocupado?'Guardando…':'Guardar '+e.tipo)+'</button>';
-    if(e.id)h+=e.borrar?'<button class="accion peligro" data-a="fin-borrar"'+o+'>Sí, borrar para siempre</button><button class="accion sec" data-a="fin-borrar-no"'+o+'>No, dejarlo</button>':'<button class="accion peligro" data-a="fin-borrar"'+o+'>Borrar</button>';
+    if(e.id)h+=e.borrar?'<button class="accion peligro" data-a="fin-borrar"'+o+'>'+(e.mp?'Sí, borrar y restar '+c3Cant(e.mp.cantidad)+' '+esc(e.mp.unidad)+' del Laboratorio':'Sí, borrar para siempre')+'</button><button class="accion sec" data-a="fin-borrar-no"'+o+'>No, dejarlo</button>':'<button class="accion peligro" data-a="fin-borrar"'+o+'>Borrar</button>';
     return h;
   }
-  function finCerrar(texto){FIN.mov=null;S.ocupado=false;S.f={};S.hecho=texto;ir('finanzas');}
+  function finCerrar(texto){FIN.mov=null;finFuera();S.ocupado=false;S.f={};S.hecho=texto;ir('finanzas');}
   function accionFin(el,a){
-    var v=el.getAttribute('data-v')||'',e=FIN.mov,m,t,f,d,pz,data;
+    var v=el.getAttribute('data-v')||'',e=FIN.mov,m,t,f,d,data;
     if(S.ocupado)return;
     S.aviso=null;
     function parar(x){S.aviso=x;pintar();window.scrollTo(0,0);}
@@ -3373,6 +3509,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     else if(a==='fin-abrir'){m=buscarEn('finanzas',el.getAttribute('data-id'));if(m)finAbrir(m.tipo==='ingreso'?'ingreso':'gasto',m);}
     else if(!e){return;}
     else if(a==='fin-cat'){e.cat=v;pintar();}
+    else if(a==='fin-lab'){e.lab=v==='si';pintar();}
     else if(a==='fin-cat-nueva'){e.nueva=true;S.f.fin_nuevo='';pintar();m=document.getElementById('f-fin_nuevo');if(m)m.focus();}
     else if(a==='fin-cat-cancelar'){e.nueva=false;pintar();}
     else if(a==='fin-cat-editar'){e.editar=!e.editar;e.nueva=false;pintar();}
@@ -3395,19 +3532,30 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     else if(a==='fin-borrar'){
       if(!e.borrar){e.borrar=true;pintar();return;}
       S.ocupado=true;pintar();
-      quitarDoc('finanzas',e.id).then(function(){finCerrar(e.tipo==='gasto'?'Gasto borrado.':'Ingreso borrado.');},fallo);
+      quitarDoc('finanzas',e.id).then(function(){
+        var mt=e.mp?buscarEn('materias',e.mp.id):null;
+        if(!mt){finCerrar(e.tipo==='gasto'?'Gasto borrado.':'Ingreso borrado.');return;}
+        return cambiar('materias',mt.id,mpAplicar(mt,e.mp.cantidad,e.mp.ud,0,e.mp.ud)).then(function(){finCerrar('Gasto borrado y '+c3Cant(e.mp.cantidad)+' '+e.mp.unidad+' de '+e.mp.nombre+' restados del Laboratorio.');},
+          function(){finCerrar('Gasto borrado.');S.aviso='No se ha podido restar '+e.mp.nombre+' del Laboratorio. Corrige el stock allí a mano.';pintar();});
+      },fallo);
     }
     else if(a==='fin-guardar'){
       t=limpio(S.f.fin_importe);f=S.f.fin_fecha||'';
+      if(finConLab()){
+        d=c3LeerCompra();t=d.mal||finFechaMal(f);if(t){parar(t);return;}
+        m=e.id?buscarEn('finanzas',e.id):null;
+        if(e.id&&(!m||(e.mp&&JSON.stringify([e.mp.cantidad,e.mp.ud])!==JSON.stringify([(m.mp||{}).cantidad,(m.mp||{}).ud])))){parar('Este gasto ha cambiado en otro dispositivo. Vuelve atrás y ábrelo otra vez.');return;}
+        S.ocupado=true;pintar();
+        guardarCompra(d,{concepto:limpio(S.f.fin_concepto).slice(0,120),metodo:e.met,dia:f,ts:finTs(f,m),creado:(m&&m.creado)||Date.now()},e.id,e.mp).then(function(x){FIN.mes=f.slice(0,7);finCerrar(x);},fallo);
+        return;
+      }
       if(!/^\d+([.,]\d{1,2})?$/.test(t)||num(t)<=0){parar('Escribe el importe con números, por ejemplo 12,50.');return;}
       if(!e.cat){parar(e.tipo==='gasto'?'Elige en qué lo has gastado.':'Elige de dónde viene.');return;}
-      if(!/^\d{4}-\d{2}-\d{2}$/.test(f)){parar('Elige la fecha.');return;}
-      if(f>dia(new Date())){parar('La fecha no puede ser posterior a hoy.');return;}
-      pz=f.split('-');d=new Date();
-      data={tipo:e.tipo,importe:num(t),concepto:limpio(S.f.fin_concepto).slice(0,120),categoria:e.cat,metodo:e.met,dia:f,ts:new Date(+pz[0],+pz[1]-1,+pz[2],d.getHours(),d.getMinutes(),d.getSeconds()).getTime()};
+      if(finFechaMal(f)){parar(finFechaMal(f));return;}
+      data={tipo:e.tipo,importe:num(t),concepto:limpio(S.f.fin_concepto).slice(0,120),categoria:e.cat,metodo:e.met,dia:f,ts:0};
       m=e.id?buscarEn('finanzas',e.id):null;
       if(e.id&&!m){parar('Este movimiento se ha borrado en otro dispositivo.');return;}
-      if(m&&m.dia===f)data.ts=m.ts;
+      data.ts=finTs(f,m);
       if(!m)data.creado=Date.now();
       S.ocupado=true;pintar();
       (m?cambiar('finanzas',m.id,data):crear('finanzas',data)).then(function(){
