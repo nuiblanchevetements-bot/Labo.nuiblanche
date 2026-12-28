@@ -765,6 +765,7 @@ const COPIA2={version:2,fecha:Date.now(),cats:['Beanies'],articulos:[{id:'old1',
     SERVER.siguienteFallo={message:'x',code:'500'};click(e,'[data-a="fin-cat-quitar"][data-v="Comisiones"]');await sleep(40);
     ok(/No se ha podido guardar/.test(txt(e))&&hay(e,'[data-a="fin-cat-quitar"][data-v="Comisiones"]'),'si falla al quitar, el motivo vuelve');
     click(e,'[data-a="fin-cat-editar"]');ok(hay(e,'[data-a="fin-cat"]')&&!hay(e,'[data-a="fin-cat-quitar"]'),'Listo vuelve a la lista normal');
+    click(e,'[data-a="atras"]');await sleep(5);ok(/cambios sin guardar/.test(txt(e)),'Atrás con cambios: avisa antes de perderlos');
     click(e,'[data-a="atras"]');await sleep(5);click(e,'[data-a="fin-ant"]');await sleep(5);
     ok(/Embalaje/.test(txt(e)),'lo apuntado con un motivo quitado no cambia');
     click(e,'[data-a="fin-abrir"][data-id="fz"]');await sleep(5);ok(/Embalaje/.test(e.window.document.querySelector('.chip.sel[data-a="fin-cat"]').textContent),'y al abrirlo conserva su motivo');
@@ -784,7 +785,7 @@ const COPIA2={version:2,fecha:Date.now(),cats:['Beanies'],articulos:[{id:'old1',
     const c3=(k,v)=>set(e,'c3-'+k,v),sel=(k,v)=>{const x=W6.getElementById('c3-'+k);x.value=v;x.dispatchEvent(new e.window.Event('change',{bubbles:true}));};
     const fin=async()=>{await aInicio(e);if(!hay(e,'.modulo'))click(e,'[data-a="nav"][data-p="inicio"]');await sleep(5);click(e,'.modulo[data-p="finanzas"]');await sleep(5);};
     await fin();click(e,'[data-a="fin-nuevo"][data-v="gasto"]');await sleep(5);click(e,'[data-a="fin-cat"][data-v="Materia prima"]');await sleep(5);
-    ok(['catSel','nombre','unidad','largo','ancho','stock','coste'].every(k=>W6.getElementById('c3-'+k))&&/Total de la compra/.test(txt(e))&&/Por unidad/.test(txt(e))&&!hay(e,'#f-fin_importe'),'el gasto de materia prima usa el mismo formulario del Laboratorio');
+    ok(['catSel','nombre','unidad','largo','ancho','stock','coste'].every(k=>W6.getElementById('c3-'+k))&&/Coste total/.test(txt(e))&&/Por unidad/.test(txt(e))&&!hay(e,'#f-fin_importe'),'el gasto de materia prima usa el mismo formulario del Laboratorio');
     click(e,'[data-a="fin-guardar"]');await sleep(5);ok(/Elige la materia prima/.test(txt(e))&&fz().length===0,'sin elegirla: avisa y no guarda');
     sel('catSel','0');await sleep(5);click(e,'[data-a="c3-mp-var"][data-id="t1"]');await sleep(5);
     c3('largo','2');c3('ancho','2');c3('coste','40');
@@ -808,15 +809,85 @@ const COPIA2={version:2,fecha:Date.now(),cats:['Beanies'],articulos:[{id:'old1',
     click(e,'[data-a="atras"]');await sleep(5);await aInicio(e);if(!hay(e,'.modulo'))click(e,'[data-a="nav"][data-p="inicio"]');click(e,'.modulo[data-p="calculo"]');await sleep(5);
     if(!hay(e,'[data-a="c3-mp-nueva"]'))click(e,'[data-a="c3-tab"][data-t="mp"]');await sleep(5);
     ok(hay(e,'[data-a="c3-mp-nueva"]'),'salir del gasto no deja el formulario abierto en el Laboratorio');
-    click(e,'[data-a="c3-mp-nueva"]');await sleep(5);sel('catSel','nueva');await sleep(5);c3('catNueva','Borrego');c3('nombre','Blanco');click(e,'[data-a="c3-mp-modo"][data-m="ud"]');await sleep(5);
+    click(e,'[data-a="c3-mp-nueva"]');await sleep(5);sel('catSel','nueva');await sleep(5);c3('catNueva','Borrego');c3('nombre','Blanco');click(e,'[data-a="c3-mp-modo"][data-m="ud"]');await sleep(5);click(e,'[data-a="c3-mp-gasto"][data-v="si"]');await sleep(5);
     c3('stock','3');c3('coste','7,5');click(e,'[data-a="c3-mp-met"][data-v="efectivo"]');await sleep(5);click(e,'[data-a="c3-mp-guardar"]');await sleep(100);
     g=fz().find(x=>x.mp);const nb=docsDe(u6,'materias').find(x=>x.data.categoria==='Borrego');
     ok(nb&&nb.data.stock===3&&nb.data.coste===7.5&&g&&g.importe===22.5&&g.metodo==='efectivo'&&g.mp.id===nb.id,'al añadirla en el Laboratorio, el gasto se apunta solo en Finanzas');
     ok(doc(u6,'config','calc').categorias.some(c=>c.nombre==='Borrego'),'y la materia prima nueva queda creada');
     click(e,'[data-a="c3-mp-comprar"][data-id="c1"]');await sleep(5);ok(W6.getElementById('c3-nombre').value==='Negra'&&W6.getElementById('c3-unidad').value==='m','«Comprar más» sale ya rellenado');
     c3('stock','10');c3('coste','10');click(e,'[data-a="c3-mp-guardar"]');await sleep(80);ok(mt('c1').stock===20&&mt('c1').coste===0.75&&docsDe(u6,'finanzas').length===3,'y suma sin duplicar');
-    click(e,'[data-a="c3-mp-nueva"]');await sleep(5);sel('catSel','1');await sleep(5);c3('nombre','Roja');c3('stock','2');c3('coste','2');click(e,'[data-a="c3-mp-gasto"][data-v="no"]');await sleep(5);click(e,'[data-a="c3-mp-guardar"]');await sleep(80);
+    click(e,'[data-a="c3-mp-nueva"]');await sleep(5);sel('catSel','1');await sleep(5);c3('nombre','Roja');c3('stock','2');c3('coste','2');click(e,'[data-a="c3-mp-guardar"]');await sleep(10);ok(/Dime si es una compra/.test(txt(e)),'al añadir hay que decir si es una compra: no se da por hecho');click(e,'[data-a="c3-mp-gasto"][data-v="no"]');await sleep(5);click(e,'[data-a="c3-mp-guardar"]');await sleep(80);
     ok(docsDe(u6,'materias').some(x=>x.data.nombre==='Roja')&&docsDe(u6,'finanzas').length===3,'«solo sumar el stock» no apunta gasto');
+    ok(e.errs.length===0,'sin errores de JavaScript '+e.errs.join('|'));
+  }
+
+  seccion('Fallos encontrados en la revisión independiente');
+  {
+    const u7='77777777-7777-4777-8777-777777777777';usuario('r@x.com',u7);
+    const R7={};const e=abrir(R7);await sleep(60);await entrar(e,'r@x.com');const W7=e.window.document;
+    const L7=(a,p,x)=>Object.assign({articulo:a,cat:'Beanies',nombre:'Gorro '+a,precio:p},x||{}),t7=Date.now()-86400000,d7=(d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))(new Date(t7)),h7=(d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))(new Date());
+    const V7=(id,total,ls,x)=>Object.assign({id,ts:t7,dia:d7,tipo:'venta',subtotal:total,descuento:0,total,efectivo:total,tarjeta:0,lineas:ls},x||{});
+    click(e,'.ini-puntos');await sleep(5);cargarArchivo(e,{version:3,cierres:[],
+      articulos:[{id:'A',cat:'Beanies',nombre:'Gorro A',precio:20,stock:3,creado:1},{id:'B',cat:'Beanies',nombre:'Gorro B',precio:20,stock:0,creado:2}],
+      ventas:[V7('s1',40,[L7('A',20),L7('A',20)]),V7('s2',20,[L7('A',20)]),
+        V7('s3',30,[L7('A',20,{devuelta:true}),L7('A',20)],{subtotal:40,descuento:10}),V7('s3d',-15,[L7('A',20)],{tipo:'devolucion',origen:'s3',subtotal:-15,efectivo:-15}),
+        V7('s4d',-30,[L7('A',30)],{tipo:'devolucion',origen:'ya-no-existe',efectivo:-30})],
+      calc:{hh:10,unidades:['ud','m','m2'],categorias:[{nombre:'Cinta',unidad:'m'}]},productos:[],
+      materias:[{id:'c1',categoria:'Cinta',nombre:'Negra',unidad:'m',stock:10,coste:2,creado:1}]});await sleep(60);click(e,'[data-a="rest-si"]');await sleep(250);
+    const D7=(c,i)=>doc(u7,c,i),fz=()=>docsDe(u7,'finanzas'),c3=(k,v)=>set(e,'c3-'+k,v);
+    const ini=async()=>{for(let i=0;i<8&&!hay(e,'.modulo');i++){if(hay(e,'[data-a="nav"][data-p="inicio"]'))click(e,'[data-a="nav"][data-p="inicio"]');else click(e,'[data-a="atras"]');await sleep(5);}};
+    const mod=async p=>{await ini();click(e,'.modulo[data-p="'+p+'"]');await sleep(5);};
+    const venta=async id=>{await mod('menuVentas');click(e,'[data-a="ir"][data-p="historico"]');await sleep(5);click(e,'[data-a="hist-orden"][data-v="fecha"]');await sleep(5);click(e,'[data-a="ver"][data-id="'+id+'"]');await sleep(5);click(e,'[data-a="ve-abrir"]');await sleep(5);};
+    await mod('finanzas');
+    const dat=()=>[...W7.querySelectorAll('.fin-res b')].map(x=>x.textContent.replace(/\s/g,' '));
+    if(d7.slice(0,7)===h7.slice(0,7))ok(/^75,00/.test(dat()[0]),'la devolución de una venta eliminada no resta (90 − 15): '+dat()[0]);
+    /* 1: compra sin conexión, dos intentos y vuelve la red */
+    await mod('calculo');if(!hay(e,'[data-a="c3-mp-comprar"]'))click(e,'[data-a="c3-tab"][data-t="mp"]');await sleep(5);
+    click(e,'[data-a="c3-mp-comprar"]');await sleep(5);c3('stock','5');c3('coste','20');
+    SERVER.caido=true;click(e,'[data-a="c3-mp-guardar"]');await sleep(60);click(e,'[data-a="c3-mp-guardar"]');await sleep(60);SERVER.caido=false;click(e,'[data-a="c3-mp-guardar"]');await sleep(120);
+    ok(D7('materias','c1').stock===15&&fz().length===1,'1. compra reintentada sin red: se suma una sola vez ('+D7('materias','c1').stock+' m, '+fz().length+' gasto)');
+    /* 4 */
+    click(e,'[data-a="c3-mp-comprar"]');await sleep(5);click(e,'[data-a="c3-mp-gasto"][data-v="no"]');await sleep(5);c3('stock','5');c3('coste','');click(e,'[data-a="c3-mp-guardar"]');await sleep(120);
+    ok(docsDe(u7,'materias').length===1&&D7('materias','c1').stock===20&&D7('materias','c1').coste>2&&fz().length===1,'4. «ya la tenía» suma a la que hay, sin duplicar ni cambiar el coste');
+    /* 6: compra ya gastada */
+    D7('materias','c1').stock=2;SERVER.docs.find(x=>x.user_id===u7&&x.id==='c1').updated_at=ahora();
+    const compra=async q=>{await mod('finanzas');click(e,'[data-a="fin-abrir"]');await sleep(5);c3('stock',q);click(e,'[data-a="fin-guardar"]');await sleep(120);};
+    await compra('1');ok(D7('materias','c1').stock===0&&/gastado parte/.test(txt(e)),'6. bajar una compra ya gastada: stock 0 y lo explica');
+    await compra('5');ok(D7('materias','c1').stock===2,'6. y al volver a la cantidad de antes, el stock también vuelve ('+D7('materias','c1').stock+')');
+    /* 5: unidad cambiada */
+    Object.assign(D7('materias','c1'),{unidad:'ud',stock:100});SERVER.docs.find(x=>x.user_id===u7&&x.id==='c1').updated_at=ahora();
+    await compra('8');ok(D7('materias','c1').stock===100&&/se mide ahora en ud/.test(txt(e))&&fz()[0].data.mp.cantidad===8,'5. si la unidad ha cambiado no mezcla metros con unidades, y lo dice');
+    /* 2: venta sin conexión */
+    await venta('s1');click(e,'[data-a="ve-quitar"]');await sleep(5);SERVER.caido=true;click(e,'[data-a="ve-guardar"]');await sleep(60);SERVER.caido=false;click(e,'[data-a="ve-guardar"]');await sleep(120);
+    ok(D7('ventas','s1').lineas.length===1&&D7('articulos','A').stock===4,'2. venta modificada tras un corte: la pieza vuelve a la tienda');
+    await venta('s1');click(e,'[data-a="ve-cambiar"]');await sleep(5);click(e,'[data-a="ve-art"][data-id="B"]');await sleep(5);
+    SERVER.siguienteFallo={message:'x',code:'500'};click(e,'[data-a="ve-guardar"]');await sleep(80);ok(D7('ventas','s1').lineas[0].articulo==='A'&&D7('articulos','A').stock===4,'2. si falla, ni venta ni stock quedan a medias');
+    /* 7: artículo sin stock, ida y vuelta */
+    ok(/no queda ninguna, se deja en 0/.test(txt(e)),'7. avisa de lo que pasará con las piezas');
+    click(e,'[data-a="ve-guardar"]');await sleep(120);ok(D7('articulos','A').stock===5&&D7('articulos','B').stock===0,'7. cambia A por B');
+    await venta('s1');click(e,'[data-a="ve-cambiar"]');await sleep(5);click(e,'[data-a="ve-art"][data-id="A"]');await sleep(5);click(e,'[data-a="ve-guardar"]');await sleep(120);
+    ok(D7('articulos','A').stock===4&&D7('articulos','B').stock===0,'7. y al deshacerlo B no gana una pieza que no existe');
+    await venta('s2');click(e,'[data-a="ve-cambiar"]');await sleep(5);click(e,'[data-a="ve-art"][data-id="B"]');await sleep(5);click(e,'[data-a="ve-stock"][data-v="no"]');await sleep(5);click(e,'[data-a="ve-guardar"]');await sleep(120);
+    ok(D7('ventas','s2').lineas[0].articulo==='B'&&D7('articulos','A').stock===4,'7. se puede corregir la venta sin tocar las piezas');
+    /* 3: devolución con descuento */
+    await venta('s3d');ok(W7.getElementById('f-ve_precio_0').value==='15'&&/Importe devuelto/.test(txt(e)),'3. la devolución enseña lo que se devolvió de verdad');
+    set(e,'f-ve_fecha',h7);click(e,'[data-a="ve-guardar"]');await sleep(120);ok(D7('ventas','s3d').total===-15&&D7('ventas','s3d').dia===h7,'3. cambiar solo la fecha no cambia el importe');
+    /* 12 */
+    await mod('menuVentas');click(e,'[data-a="ir"][data-p="historico"]');await sleep(5);click(e,'[data-a="ver"][data-id="s3"]');await sleep(5);set(e,'f-motivo','error');click(e,'[data-a="anular"]');await sleep(120);
+    await mod('menuVentas');ok(/^0,00/.test(W7.querySelector('.resumen b').textContent.replace(/\s/g,' ')),'12. al anular una venta, su devolución deja de restar');
+    /* 8 y 9 */
+    await mod('calculo');click(e,'[data-a="c3-tab"][data-t="mp"]');await sleep(5);click(e,'[data-a="c3-mp-nueva"]');await sleep(5);c3('nombre','A medias');click(e,'[data-a="c3-mp-gasto"][data-v="si"]');await sleep(5);
+    await mod('finanzas');click(e,'[data-a="fin-nuevo"][data-v="gasto"]');await sleep(5);click(e,'[data-a="atras"]');await sleep(5);await mod('calculo');
+    ok(W7.getElementById('c3-nombre').value==='A medias'&&W7.getElementById('c3-fecha').value===h7,'8 y 9. pasar por Finanzas no borra lo que estaba a medias en el Laboratorio, ni la fecha');
+    click(e,'[data-a="c3-mp-cancelar"]');
+    /* 11 y 13 */
+    await mod('finanzas');const a11=dat();click(e,'[data-a="fin-nuevo"][data-v="ingreso"]');await sleep(5);set(e,'f-fin_importe','500');click(e,'[data-a="fin-cat"][data-v="Dinero que pongo yo"]');click(e,'[data-a="fin-guardar"]');await sleep(60);
+    ok(dat().join()===a11.join()&&/500,00.€ tuyos/.test(txt(e)),'11. el dinero propio se ve aparte y no infla el resultado');
+    click(e,'[data-a="fin-nuevo"][data-v="gasto"]');await sleep(5);click(e,'[data-a="fin-cat-editar"]');click(e,'[data-a="fin-cat-quitar"][data-v="Materia prima"]');await sleep(30);click(e,'[data-a="fin-cat-editar"]');click(e,'[data-a="fin-cat-nueva"]');set(e,'f-fin_nuevo','materia PRIMA');click(e,'[data-a="fin-cat-guardar"]');await sleep(30);
+    ok(hay(e,'#c3-catSel'),'13. si se quita «Materia prima» y se vuelve a crear, sigue unida al Laboratorio');
+    /* 14 */
+    await venta('s2');set(e,'f-ve_precio_0','99');click(e,'[data-a="atras"]');await sleep(5);ok(/cambios sin guardar/.test(txt(e))&&W7.getElementById('f-ve_precio_0').value==='99','14. Atrás en una venta con cambios: avisa');
+    click(e,'[data-a="atras"]');await sleep(5);ok(!hay(e,'#f-ve_precio_0')&&D7('ventas','s2').total===20,'14. y a la segunda sale sin guardar');
     ok(e.errs.length===0,'sin errores de JavaScript '+e.errs.join('|'));
   }
 
