@@ -51,7 +51,7 @@ function fakeClient(dev){
       if(b._m==='upsert'){
         for(const row of b._rows){
           if(row.user_id!==uid())return {error:{message:'new row violates row-level security policy',code:'42501'}};
-          if(!['articulos','ventas','cierres','materias','productos','encargos','historico','config'].includes(row.col))return {error:{message:'check',code:'23514'}};
+          if(!['articulos','ventas','cierres','materias','productos','encargos','historico','config','finanzas'].includes(row.col))return {error:{message:'check',code:'23514'}};
         }
         for(const row of b._rows){
           const i=SERVER.docs.findIndex(d=>d.user_id===row.user_id&&d.col===row.col&&d.id===row.id);
@@ -720,6 +720,40 @@ const COPIA2={version:2,fecha:Date.now(),cats:['Beanies'],articulos:[{id:'old1',
     await abre('h2');doc(uid4,'ventas','h2');e.window.document.activeElement.blur();
     SERVER.siguienteFallo={message:'x',code:'500'};click(e,'[data-a="ve-guardar"]');await sleep(80);
     ok(/No se ha podido guardar/.test(txt(e))&&hay(e,'[data-a="ve-guardar"]'),'si falla al guardar, lo dice y sigue en la pantalla');
+    ok(e.errs.length===0,'sin errores de JavaScript '+e.errs.join('|'));
+  }
+
+  seccion('Finanzas');
+  {
+    const u5='55555555-5555-4555-8555-555555555555';usuario('f@x.com',u5);
+    const F={};let e=abrir(F);await sleep(60);await entrar(e,'f@x.com');
+    const h=new Date(),D8=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'),hoy=D8(h),ant=D8(new Date(h.getFullYear(),h.getMonth()-1,15));
+    const V=(id,total,x)=>Object.assign({id,ts:h.getTime(),dia:hoy,tipo:'venta',subtotal:total,descuento:0,total,efectivo:total,tarjeta:0,lineas:[{cat:'Beanies',nombre:'Gorro '+id,precio:total}]},x||{});
+    click(e,'.ini-puntos');await sleep(5);cargarArchivo(e,{version:3,articulos:[],cierres:[],ventas:[V('w1',50),V('w2',30,{anulada:{ts:1,motivo:'x'}}),V('w3',-10,{tipo:'devolucion'}),V('w4',99,{dia:ant,ts:new Date(ant+'T12:00').getTime()})],
+      finanzas:[{id:'fz',tipo:'gasto',importe:7,concepto:'Sobres',categoria:'Embalaje',metodo:'tarjeta',dia:ant,ts:1}]});await sleep(60);
+    click(e,'[data-a="rest-si"]');await sleep(200);ok(doc(u5,'finanzas','fz')&&/1 gastos e ingresos/.test(txt(e)),'la copia de seguridad también lleva Finanzas');
+    await aInicio(e);if(!hay(e,'.modulo'))click(e,'[data-a="nav"][data-p="inicio"]');await sleep(5);
+    click(e,'.modulo[data-p="finanzas"]');await sleep(5);
+    const datos=()=>[...e.window.document.querySelectorAll('.resumen .dato b')].map(x=>x.textContent.replace(/\s/g,' '));
+    ok(/40,00/.test(datos()[0])&&/^0,00/.test(datos()[1])&&/40,00/.test(datos()[2]),'las ventas entran solas; la anulada no cuenta y la devolución resta: '+datos().join(' | '));
+    click(e,'[data-a="fin-nuevo"][data-v="gasto"]');await sleep(5);
+    click(e,'[data-a="fin-guardar"]');await sleep(5);ok(/Escribe el importe/.test(txt(e)),'sin importe: avisa');
+    set(e,'f-fin_importe','60,50');click(e,'[data-a="fin-guardar"]');await sleep(5);ok(/Elige en qué/.test(txt(e))&&docsDe(u5,'finanzas').length===1,'sin categoría: avisa y no guarda');
+    click(e,'[data-a="fin-cat"][data-v="Puestos y ferias"]');set(e,'f-fin_concepto','Mercado <b>Navidad</b>');click(e,'[data-a="fin-guardar"]');await sleep(40);
+    ok(/Gasto de 60,50/.test(txt(e))&&/60,50/.test(datos()[1])&&/20,50/.test(datos()[2])&&hay(e,'.dato.resta'),'gasto guardado y «Queda» en negativo');
+    ok(!hay(e,'.lista b')&&/Puestos y ferias/.test(txt(e)),'texto escapado y gasto por categoría');
+    click(e,'[data-a="fin-nuevo"][data-v="ingreso"]');await sleep(5);set(e,'f-fin_importe','100');click(e,'[data-a="fin-cat"][data-v="Ayudas"]');click(e,'[data-a="fin-guardar"]');await sleep(40);
+    ok(/140,00/.test(datos()[0]),'ingreso a mano sumado a las ventas');
+    click(e,'[data-a="fin-filtro"][data-v="gas"]');await sleep(5);ok(e.window.document.querySelectorAll('.lista li').length===1,'filtro de gastos');
+    click(e,'[data-a="fin-abrir"]');await sleep(5);set(e,'f-fin_importe','40');SERVER.siguienteFallo={message:'x',code:'500'};click(e,'[data-a="fin-guardar"]');await sleep(60);
+    ok(/No se ha podido guardar/.test(txt(e))&&e.window.document.getElementById('f-fin_importe').value==='40','si falla, avisa y no se pierde lo escrito');
+    click(e,'[data-a="fin-guardar"]');await sleep(40);ok(/40,00/.test(datos()[1])&&docsDe(u5,'finanzas').length===3,'modificar un gasto no lo duplica');
+    click(e,'[data-a="fin-filtro"][data-v="todo"]');click(e,'[data-a="fin-ant"]');await sleep(5);ok(/99,00/.test(datos()[0])&&/7,00/.test(datos()[1]),'mes anterior');
+    click(e,'[data-a="fin-sig"]');await sleep(5);ok(e.window.document.querySelector('[data-a="fin-sig"]').disabled,'no se pasa del mes actual');
+    click(e,'[data-a="ver"][data-id="w1"]');await sleep(5);click(e,'[data-a="ve-abrir"]');await sleep(5);set(e,'f-ve_precio_0','55');click(e,'[data-a="ve-guardar"]');await sleep(60);click(e,'[data-a="atras"]');await sleep(5);
+    ok(/Finanzas/.test(txt(e))&&/145,00/.test(datos()[0]),'si se modifica una venta, Finanzas cambia sola y Atrás vuelve aquí');
+    click(e,'[data-a="fin-filtro"][data-v="gas"]');click(e,'[data-a="fin-abrir"]');await sleep(5);click(e,'[data-a="fin-borrar"]');await sleep(5);ok(docsDe(u5,'finanzas').length===3,'borrar pide confirmación');
+    click(e,'[data-a="fin-borrar"]');await sleep(40);ok(docsDe(u5,'finanzas').length===2&&/Gasto borrado/.test(txt(e)),'y borra');
     ok(e.errs.length===0,'sin errores de JavaScript '+e.errs.join('|'));
   }
 
