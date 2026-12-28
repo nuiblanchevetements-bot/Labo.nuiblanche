@@ -754,6 +754,22 @@ const COPIA2={version:2,fecha:Date.now(),cats:['Beanies'],articulos:[{id:'old1',
     ok(/Finanzas/.test(txt(e))&&/145,00/.test(datos()[0]),'si se modifica una venta, Finanzas cambia sola y Atrás vuelve aquí');
     click(e,'[data-a="fin-filtro"][data-v="gas"]');click(e,'[data-a="fin-abrir"]');await sleep(5);click(e,'[data-a="fin-borrar"]');await sleep(5);ok(docsDe(u5,'finanzas').length===3,'borrar pide confirmación');
     click(e,'[data-a="fin-borrar"]');await sleep(40);ok(docsDe(u5,'finanzas').length===2&&/Gasto borrado/.test(txt(e)),'y borra');
+    click(e,'[data-a="fin-nuevo"][data-v="gasto"]');await sleep(5);set(e,'f-fin_importe','9');
+    click(e,'[data-a="fin-cat-nueva"]');set(e,'f-fin_nuevo','  Gasolina "A7" ');click(e,'[data-a="fin-cat-guardar"]');await sleep(30);
+    const cf=()=>doc(u5,'config','finanzas');
+    ok(cf().gasto.includes('Gasolina "A7"')&&cf().gasto.length===9&&hay(e,'.chip.sel[data-a="fin-cat"]')&&e.window.document.getElementById('f-fin_importe').value==='9','motivo nuevo guardado y elegido, sin perder el importe');
+    click(e,'[data-a="fin-cat-nueva"]');set(e,'f-fin_nuevo','envíos');click(e,'[data-a="fin-cat-guardar"]');await sleep(20);
+    ok(cf().gasto.length===9&&/Envíos/.test(e.window.document.querySelector('.chip.sel[data-a="fin-cat"]').textContent),'un motivo repetido no se duplica: se elige el que ya había');
+    click(e,'[data-a="fin-cat-editar"]');click(e,'[data-a="fin-cat-quitar"][data-v="Publicidad"]');await sleep(20);click(e,'[data-a="fin-cat-quitar"][data-v="Embalaje"]');await sleep(20);
+    ok(!cf().gasto.includes('Publicidad')&&cf().gasto.length===7,'se quitan motivos de los que venían puestos');
+    SERVER.siguienteFallo={message:'x',code:'500'};click(e,'[data-a="fin-cat-quitar"][data-v="Comisiones"]');await sleep(40);
+    ok(/No se ha podido guardar/.test(txt(e))&&hay(e,'[data-a="fin-cat-quitar"][data-v="Comisiones"]'),'si falla al quitar, el motivo vuelve');
+    click(e,'[data-a="fin-cat-editar"]');ok(hay(e,'[data-a="fin-cat"]')&&!hay(e,'[data-a="fin-cat-quitar"]'),'Listo vuelve a la lista normal');
+    click(e,'[data-a="atras"]');await sleep(5);click(e,'[data-a="fin-ant"]');await sleep(5);
+    ok(/Embalaje/.test(txt(e)),'lo apuntado con un motivo quitado no cambia');
+    click(e,'[data-a="fin-abrir"][data-id="fz"]');await sleep(5);ok(/Embalaje/.test(e.window.document.querySelector('.chip.sel[data-a="fin-cat"]').textContent),'y al abrirlo conserva su motivo');
+    const e2=abrir({session:F.session});await sleep(150);click(e2,'.modulo[data-p="finanzas"]');await sleep(5);click(e2,'[data-a="fin-nuevo"][data-v="gasto"]');await sleep(5);
+    ok(/Gasolina/.test(txt(e2))&&!/Publicidad/.test(txt(e2)),'los motivos son los mismos en otro dispositivo');
     ok(e.errs.length===0,'sin errores de JavaScript '+e.errs.join('|'));
   }
 

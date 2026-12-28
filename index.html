@@ -391,7 +391,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
   var COLS = ['articulos','ventas','cierres','config','materias','productos','encargos','historico','finanzas'];
   var db = null, assets = null, dl = null, idb = null, modo = 'cargando';   /* claude | local | memoria */
   var listo = false, lento = false;
-  var D = {articulos:[], ventas:[], cierres:[], materias:[], productos:[], encargos:[], historico:[], finanzas:[]}, msgEnc = null, cats = CATS_BASE.slice(), pin = null, colExtra = [], estExtra = [], cfgCalc = null;
+  var D = {articulos:[], ventas:[], cierres:[], materias:[], productos:[], encargos:[], historico:[], finanzas:[]}, msgEnc = null, finCats = null, cats = CATS_BASE.slice(), pin = null, colExtra = [], estExtra = [], cfgCalc = null;
   var S = {pant:'inicio', modo:null, cat:null, art:null, foto:null, blob:null, mini:null, precio:'', uds:1,
            f:{}, carro:[], ocupado:false, aviso:null, hecho:null, nuevaCat:false, ver:null, dev:null,
            per:'7', exp:null, bloqueado:false, recierre:false, editCats:false, quitar:null, borrarArt:null, borrarTodo:false, edit:null, volver:'articulos', filtro:null, rest:null};
@@ -553,9 +553,9 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
   }
   function leerTodo(){
     return Promise.all([leerStore('articulos'),leerStore('ventas'),leerStore('cierres'),leerStore('config'),leerStore('materias'),leerStore('productos'),leerStore('encargos'),leerStore('historico'),leerStore('finanzas')]).then(function(r){
-      D.articulos=r[0];D.ventas=r[1].map(norm);D.cierres=r[2];D.materias=r[4];D.productos=r[5];D.encargos=r[6];D.historico=r[7];D.finanzas=r[8];msgEnc=null;
+      D.articulos=r[0];D.ventas=r[1].map(norm);D.cierres=r[2];D.materias=r[4];D.productos=r[5];D.encargos=r[6];D.historico=r[7];D.finanzas=r[8];msgEnc=null;finCats=null;
       cats=CATS_BASE.slice();pin=null;colExtra=[];estExtra=[];cfgCalc=null;
-      r[3].forEach(function(c){if(c.id==='categorias'&&c.lista&&c.lista.length)cats=c.lista.slice();if(c.id==='pin')pin=c.v;if(c.id==='colores'&&c.lista)colExtra=c.lista.slice();if(c.id==='estampados'&&c.lista)estExtra=c.lista.slice();if(c.id==='calc')cfgCalc={hh:c.hh,unidades:c.unidades,categorias:c.categorias};if(c.id==='encargos'&&c.mensaje)msgEnc=c.mensaje;});
+      r[3].forEach(function(c){if(c.id==='categorias'&&c.lista&&c.lista.length)cats=c.lista.slice();if(c.id==='pin')pin=c.v;if(c.id==='finanzas')finCats={gasto:c.gasto,ingreso:c.ingreso};if(c.id==='colores'&&c.lista)colExtra=c.lista.slice();if(c.id==='estampados'&&c.lista)estExtra=c.lista.slice();if(c.id==='calc')cfgCalc={hh:c.hh,unidades:c.unidades,categorias:c.categorias};if(c.id==='encargos'&&c.mensaje)msgEnc=c.mensaje;});
     });
   }
   function abrirLocal(){
@@ -617,6 +617,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
       db.collection('finanzas').onSnapshot(function(s){D.finanzas=deSnap(s);llego(s);},murio);
       db.collection('historico').onSnapshot(function(s){D.historico=deSnap(s);llego(s);},murio);
       db.collection('encargos').onSnapshot(function(s){D.encargos=deSnap(s);llego(s);},murio);
+      db.doc('config/finanzas').onSnapshot(function(s){var d=s.exists?s.data():null;finCats=d?{gasto:d.gasto,ingreso:d.ingreso}:null;llego(s);},murio);
       db.doc('config/encargos').onSnapshot(function(s){var d=s.exists?s.data():null;msgEnc=(d&&d.mensaje)?d.mensaje:null;llego(s);},murio);
       db.doc('config/calc').onSnapshot(function(s){var d=s.exists?s.data():null;cfgCalc=d?{hh:d.hh,unidades:d.unidades,categorias:d.categorias}:null;llego(s);},murio);
     },function(){clearTimeout(reloj);iniciarLocal();});
@@ -1326,6 +1327,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     if(Array.isArray(o.colExtra)){p=p.then(function(){colExtra=o.colExtra.slice();return guardarColores();});}
     if(Array.isArray(o.estExtra)){p=p.then(function(){estExtra=o.estExtra.slice();return guardarEstampados();});}
     if(typeof o.msgEnc==='string'&&o.msgEnc){p=p.then(function(){msgEnc=o.msgEnc;return guardarMsgEnc();});}
+    if(o.finCats&&typeof o.finCats==='object'){p=p.then(function(){finCats={gasto:o.finCats.gasto,ingreso:o.finCats.ingreso};return guardarFinCats();});}
     if(o.calc&&typeof o.calc==='object'){p=p.then(function(){cfgCalc={hh:o.calc.hh,unidades:Array.isArray(o.calc.unidades)?o.calc.unidades.slice():['ud','m','m2'],categorias:Array.isArray(o.calc.categorias)?o.calc.categorias.slice():[]};return guardarCalc();});}
     p.then(function(){return (modo!=='claude'&&idb)?leerTodo():null;}).then(function(){
       S.ocupado=false;S.rest=null;
@@ -3263,6 +3265,18 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
                ingreso:['Dinero que pongo yo','Ayudas','Otros ingresos']};
   var FIN_MET=[['efectivo','Efectivo'],['tarjeta','Tarjeta'],['transferencia','Transferencia']];
   var MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  /* motivos: los que haya guardado la cuenta (config/finanzas) o, si no ha tocado nada, los de FIN_CAT */
+  function finLista(tipo){var l=finCats&&finCats[tipo];return Array.isArray(l)&&l.length?l.filter(function(x){return typeof x==='string'&&x;}):FIN_CAT[tipo].slice();}
+  function guardarFinCats(){
+    var d={gasto:finLista('gasto'),ingreso:finLista('ingreso')};
+    if(modo==='claude')return db.doc('config/finanzas').set(d);
+    d.id='finanzas';return idbPut('config',d);
+  }
+  function finCambiarLista(tipo,l){
+    var antes=finCats,n={gasto:finLista('gasto'),ingreso:finLista('ingreso')};
+    n[tipo]=l;finCats=n;
+    return guardarFinCats().then(null,function(e){finCats=antes;throw e;});
+  }
   function finMetodo(m){var i;for(i=0;i<FIN_MET.length;i++){if(FIN_MET[i][0]===m)return FIN_MET[i][1];}return '';}
   /* todos los movimientos con la misma forma; importe con signo (+ entra, − sale) */
   function finMovs(){
@@ -3321,17 +3335,23 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     return h+(filas?'<ul class="lista">'+filas+'</ul>'+(l.length>300?'<p class="tenue" style="margin-top:8px">Salen los 300 últimos.</p>':'')+'<p class="tenue" style="margin-top:8px">Toca un movimiento para verlo o modificarlo.</p>':'<div class="vacio">No hay movimientos aquí todavía.</div>');
   }
   function finAbrir(tipo,m){
-    FIN.mov={id:m?m.id:null,tipo:tipo,cat:m?m.categoria:'',met:m?m.metodo:'tarjeta',borrar:false};
+    FIN.mov={id:m?m.id:null,tipo:tipo,cat:m?m.categoria:'',met:m?m.metodo:'tarjeta',borrar:false,nueva:false,editar:false};
     S.f.fin_importe=m?String(m.importe).replace('.',','):'';S.f.fin_concepto=m?(m.concepto||''):'';S.f.fin_fecha=m?m.dia:dia(new Date());
     ir('finMov');
   }
   function pFinMov(){
     var e=FIN.mov,h=cabecera(true,true)+avisos(),o=S.ocupado?' disabled':'',l;
     if(!e||(e.id&&!buscarEn('finanzas',e.id)&&!S.ocupado))return h+'<div class="vacio">Este movimiento ya no está disponible.</div>';
-    l=FIN_CAT[e.tipo].slice();if(e.cat&&l.indexOf(e.cat)<0)l.push(e.cat);
+    l=finLista(e.tipo);if(!e.editar&&e.cat&&l.indexOf(e.cat)<0)l.push(e.cat);
     h+='<h1>'+(e.id?'Modificar ':'Añadir ')+e.tipo+'</h1>'+campo('fin_importe','Importe (€)','dec','0,00')+'<div class="fila"><label>'+(e.tipo==='gasto'?'En qué lo has gastado':'De dónde viene')+'</label><div class="chips">';
-    l.forEach(function(c){h+='<button class="chip'+(e.cat===c?' sel':'')+'" data-a="fin-cat" data-v="'+esc(c)+'" aria-pressed="'+(e.cat===c)+'"'+o+'>'+esc(c)+'</button>';});
-    h+='</div></div>'+(e.cat==='Materia prima'?'<p class="tenue">Por ahora esto apunta solo el dinero: suma la cantidad en el Laboratorio.</p>':'')+
+    if(e.editar){
+      l.forEach(function(c){h+='<button class="chip" data-a="fin-cat-quitar" data-v="'+esc(c)+'" aria-label="Quitar '+esc(c)+'"'+o+'>'+esc(c)+' <span style="color:var(--aviso);font-weight:600" aria-hidden="true">✕</span></button>';});
+      h+='<button class="chip sel" data-a="fin-cat-editar"'+o+'>Listo</button></div><p class="tenue" style="margin:4px 0 0">Toca un motivo para quitarlo. Lo que ya tengas apuntado con él no cambia.</p><div>';
+    }else l.forEach(function(c){h+='<button class="chip'+(e.cat===c?' sel':'')+'" data-a="fin-cat" data-v="'+esc(c)+'" aria-pressed="'+(e.cat===c)+'"'+o+'>'+esc(c)+'</button>';});
+    if(!e.editar)h+='<button class="chip det" data-a="fin-cat-nueva"'+o+'>+ Añadir motivo</button><button class="chip det" data-a="fin-cat-editar"'+o+'>Quitar motivos</button>';
+    h+='</div>'+(e.nueva&&!e.editar?campo('fin_nuevo','Motivo nuevo','text',e.tipo==='gasto'?'Por ejemplo, Gasolina':'Por ejemplo, Talleres')+
+      '<div class="dos" style="margin-top:8px"><button class="accion sec" data-a="fin-cat-guardar" style="margin-top:0"'+o+'>Guardar motivo</button><button class="accion sec" data-a="fin-cat-cancelar" style="margin-top:0"'+o+'>Cancelar</button></div>':'');
+    h+='</div>'+(e.cat==='Materia prima'?'<p class="tenue">Por ahora esto apunta solo el dinero: suma la cantidad en el Laboratorio.</p>':'')+
       campo('fin_concepto','Descripción (opcional)','text',e.tipo==='gasto'?'Por ejemplo, puesto del mercado de Navidad':'Por ejemplo, ayuda de la región')+campo('fin_fecha','Fecha','fecha')+
       '<div class="fila"><label>Cómo se ha pagado</label><div class="chips">';
     FIN_MET.forEach(function(m){h+='<button class="chip'+(e.met===m[0]?' sel':'')+'" data-a="fin-met" data-v="'+m[0]+'" aria-pressed="'+(e.met===m[0])+'"'+o+'>'+m[1]+'</button>';});
@@ -3353,6 +3373,23 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     else if(a==='fin-abrir'){m=buscarEn('finanzas',el.getAttribute('data-id'));if(m)finAbrir(m.tipo==='ingreso'?'ingreso':'gasto',m);}
     else if(!e){return;}
     else if(a==='fin-cat'){e.cat=v;pintar();}
+    else if(a==='fin-cat-nueva'){e.nueva=true;S.f.fin_nuevo='';pintar();m=document.getElementById('f-fin_nuevo');if(m)m.focus();}
+    else if(a==='fin-cat-cancelar'){e.nueva=false;pintar();}
+    else if(a==='fin-cat-editar'){e.editar=!e.editar;e.nueva=false;pintar();}
+    else if(a==='fin-cat-quitar'){
+      t=finLista(e.tipo);
+      if(t.length<=1){parar('Tiene que quedar al menos un motivo. Añade otro antes de quitar este.');return;}
+      t=t.filter(function(x){return x!==v;});if(e.cat===v&&!e.id)e.cat='';
+      finCambiarLista(e.tipo,t).then(function(){pintar();},fallo);pintar();
+    }
+    else if(a==='fin-cat-guardar'){
+      t=limpio(S.f.fin_nuevo).replace(/\s+/g,' ').slice(0,40);
+      if(!t){S.aviso='Escribe el nombre del motivo.';pintar();return;}
+      d=finLista(e.tipo);m=d.filter(function(x){return x.toLowerCase()===t.toLowerCase();})[0];
+      e.nueva=false;S.f.fin_nuevo='';
+      if(m){e.cat=m;pintar();return;}
+      e.cat=t;finCambiarLista(e.tipo,d.concat([t])).then(function(){pintar();},function(x){if(e.cat===t)e.cat='';fallo(x);});pintar();
+    }
     else if(a==='fin-met'){e.met=v;pintar();}
     else if(a==='fin-borrar-no'){e.borrar=false;pintar();}
     else if(a==='fin-borrar'){
@@ -3821,7 +3858,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     }
     else if(a==='rest-si'){cargarCopia();}
     else if(a==='rest-no'){S.rest=null;pintar();}
-    else if(a==='copia'){entregar('mostrador-copia-'+dia(new Date())+'.json',JSON.stringify({version:3,fecha:Date.now(),cats:cats,colExtra:colExtra,estExtra:estExtra,articulos:D.articulos,ventas:D.ventas,cierres:D.cierres,materias:D.materias,productos:D.productos,encargos:D.encargos,historico:D.historico,finanzas:D.finanzas,msgEnc:msgEnc,calc:C3D.cfg()}),'application/json');}
+    else if(a==='copia'){entregar('mostrador-copia-'+dia(new Date())+'.json',JSON.stringify({version:3,fecha:Date.now(),cats:cats,colExtra:colExtra,estExtra:estExtra,articulos:D.articulos,ventas:D.ventas,cierres:D.cierres,materias:D.materias,productos:D.productos,encargos:D.encargos,historico:D.historico,finanzas:D.finanzas,finCats:finCats,msgEnc:msgEnc,calc:C3D.cfg()}),'application/json');}
   }
   function objetivo(ev){
     var el=ev.target;
