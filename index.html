@@ -435,9 +435,10 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     if(v.tipo!=='devolucion'||!v.origen)return false;
     var o=buscarEn('ventas',v.origen);return o?!!o.anulada:NUBE;
   }
+  function devCaja(v){var o=v.tipo==='devolucion'&&v.origen?buscarEn('ventas',v.origen):null;return !!(o&&o.anulada&&o.dia===v.dia);}   /* si es de otro día, ese dinero salió hoy de la caja */
   function delDia(d){
     var r={tot:0,ef:0,ta:0,n:0},i,v;
-    for(i=0;i<D.ventas.length;i++){v=D.ventas[i];if(v.dia!==d||v.anulada||devSuelta(v))continue;
+    for(i=0;i<D.ventas.length;i++){v=D.ventas[i];if(v.dia!==d||v.anulada||devCaja(v))continue;
       r.tot+=v.total||0;r.ef+=v.efectivo||0;r.ta+=v.tarjeta||0;if(v.tipo!=='devolucion')r.n++;}
     r.tot=r2(r.tot);r.ef=r2(r.ef);r.ta=r2(r.ta);return r;
   }
@@ -529,7 +530,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
   }
   function ajustarStock(lineas,signo){
     var cuenta={},ids=[],i,id;
-    for(i=0;i<lineas.length;i++){id=lineas[i].articulo;if(!id||lineas[i].sinStock)continue;if(!cuenta[id]){cuenta[id]=0;ids.push(id);}cuenta[id]++;}
+    for(i=0;i<lineas.length;i++){id=lineas[i].articulo;if(!id)continue;if(!cuenta[id]){cuenta[id]=0;ids.push(id);}cuenta[id]++;}
     var p=Promise.resolve();
     ids.forEach(function(x){
       p=p.then(function(){var a=buscar(x);return a?cambiar('articulos',x,{stock:Math.max(0,(a.stock||0)+signo*cuenta[x])}):null;});
@@ -539,7 +540,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
   function fallo(e){
     S.ocupado=false;
     var c=e&&e.code;
-    S.aviso = (NUBE&&c==='23514') ? 'No se ha podido guardar: es demasiado grande (quita alguna foto) o no es válido.' :
+    S.aviso = (e&&e.aviso) ? e.aviso : (NUBE&&c==='23514') ? 'No se ha podido guardar: es demasiado grande (quita alguna foto) o no es válido.' :
               (NUBE&&/jwt|session|401|PGRST30/i.test(String(c)+' '+String(e&&e.message))) ? 'La sesión ha caducado. Cierra sesión en Ajustes y vuelve a entrar.' :
               c==='quota_exceeded' ? 'El almacén de la app está lleno. Hay que retirar artículos o ventas antiguas.' :
               c==='invalid_argument' ? 'Esta cuenta no tiene permiso para guardar cambios en la app.' :
@@ -713,27 +714,46 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
   function sbQuitar(lista,l){var i=lista.indexOf(l);if(i>=0)lista.splice(i,1);}
 
   /* escribir: la pantalla se actualiza al momento y el servidor lo confirma después; si falla, se vuelve a lo guardado */
-  /* cambia un documento en memoria y devuelve cómo deshacerlo (por si la escritura falla y tampoco hay red para releer) */
+  /* cambia un documento en memoria y apunta lo que había, por si la escritura falla y tampoco hay red para releer.
+     Con varias escrituras seguidas al mismo documento, la que falla le pasa a la siguiente lo que había antes de ella. */
   function sbPoner(col,id,d){
-    var c=SBS.cache[col]=SBS.cache[col]||{},habia=Object.prototype.hasOwnProperty.call(c,id),antes=c[id];
+    var c=SBS.cache[col]=SBS.cache[col]||{},k=col+'/'+id,l=(SBS.hist=SBS.hist||{})[k]=(SBS.hist||{})[k]||[],e={d:d,habia:Object.prototype.hasOwnProperty.call(c,id),antes:c[id]};
     if(d===null)delete c[id];else c[id]=d;
-    return function(){
-      if(d===null?Object.prototype.hasOwnProperty.call(SBS.cache[col]||{},id):(SBS.cache[col]||{})[id]!==d)return null;   /* otra escritura posterior ya lo ha cambiado */
-      if(habia)SBS.cache[col][id]=antes;else delete SBS.cache[col][id];
+    l.push(e);
+    function fuera(){var i=l.indexOf(e);if(i>=0)l.splice(i,1);if(!l.length&&SBS.hist[k]===l)delete SBS.hist[k];return i;}
+    return {bien:fuera,mal:function(){
+      var i=l.indexOf(e),sig=i>=0?l[i+1]:null,act=SBS.cache[col]||{};
+      fuera();
+      if(sig){sig.antes=e.antes;sig.habia=e.habia;return null;}
+      if(d===null?Object.prototype.hasOwnProperty.call(act,id):act[id]!==d)return null;   /* ya se ha vuelto a leer del servidor */
+      if(e.habia)act[id]=e.antes;else delete act[id];
       return col;
-    };
+    }};
   }
   /* antes de calcular un stock: traer lo que hayan cambiado otros dispositivos. Sin red falla aquí, sin haber tocado nada */
   function sbAlDia(){
     if(!NUBE)return Promise.resolve();
-    return sbLeer(SBS.max?new Date(SBS.max-120000).toISOString():null).then(function(f){if(SBS.pend>0)return;Object.keys(sbMeter(f)).forEach(function(c){sbAvisar(c);});});
+    var veces=0;
+    function libre(){   /* esperar a que terminen de guardarse otros cambios */
+      if(SBS.pend<=0)return Promise.resolve();
+      if(++veces>50)return Promise.reject({aviso:'Todavía se están guardando otros cambios. Espera un momento y vuelve a intentarlo.'});
+      return new Promise(function(res){setTimeout(res,200);}).then(libre);
+    }
+    return libre().then(function(){return sbLeer(SBS.max?new Date(SBS.max-120000).toISOString():null);}).then(function(f){
+      Object.keys(sbMeter(f)).forEach(function(c){sbAvisar(c);});
+      return sbFirma();
+    }).then(function(f){
+      if(!f)throw {message:'network'};
+      if(sbContar()===f.n)return null;
+      return sbCargar().then(function(t){sbLlenar(t);sbAvisar();});   /* falta o sobra algo: lo han borrado en otro dispositivo */
+    });
   }
   function sbPend(p,deshacer){
     SBS.pend++;
-    return p.then(function(r){SBS.pend--;return r;},function(e){
+    return p.then(function(r){SBS.pend--;(deshacer||[]).forEach(function(f){f.bien();});return r;},function(e){
       var cols={};
       SBS.pend--;
-      (deshacer||[]).slice().reverse().forEach(function(f){var c=f();if(c)cols[c]=1;});
+      (deshacer||[]).slice().reverse().forEach(function(f){var c=f.mal();if(c)cols[c]=1;});
       Object.keys(cols).forEach(function(c){sbAvisar(c);});
       sbCargar().then(function(f){if(SBS.pend>0)return;sbLlenar(f);sbAvisar();},function(){});
       throw e;
@@ -1057,7 +1077,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
       for(j=0;j<v.lineas.length;j++){
         l=v.lineas[j];
         f.push([v.dia,hora(v.ts),q(v.id),v.tipo==='devolucion'?'Devolución':'Venta',
-          v.anulada?'Anulada':(l.devuelta?'Devuelta':'Correcta'),q(v.anulada?v.anulada.motivo:''),
+          v.anulada||devCaja(v)?'Anulada':(l.devuelta?'Devuelta':'Correcta'),q(v.anulada?v.anulada.motivo:(devCaja(v)?'Venta anulada':'')),
           q(l.cat),q(l.nombre),q(l.estampado||l.ref),q(l.talla),q(l.color),n(l.precio),(l.coste?n(l.coste):''),
           n(v.descuento),n(v.total),n(v.efectivo),n(v.tarjeta)].join(';'));
       }
@@ -1573,7 +1593,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
   function pastillas(v){
     if(v.anulada)return '<span class="pastilla mal">Anulada</span>';
     var h='';
-    if(v.tipo==='devolucion')h+='<span class="pastilla mal">Devolución</span>';
+    if(v.tipo==='devolucion')h+='<span class="pastilla mal">'+(devCaja(v)?'Devolución de una venta anulada: no cuenta':'Devolución')+'</span>';
     if(v.efectivo)h+='<span class="pastilla efectivo">Efectivo</span>';
     if(v.tarjeta)h+='<span class="pastilla tarjeta">Tarjeta</span>';
     return h;
@@ -2602,8 +2622,8 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
         dif.vuelven.forEach(function(id){cta[id]=(cta[id]||0)+1;});dif.salen.forEach(function(id){cta[id]=(cta[id]||0)-1;});
         Object.keys(cta).forEach(function(id){
           var art=buscar(id),st=art?(art.stock||0):0,mov=e.stock?cta[id]:0,faltan,i,d2;
-          /* las que no se pueden (o no se quieren) restar quedan marcadas: si algún día se quitan de la venta, no se suman */
-          faltan=cta[id]<0?(e.stock?Math.max(0,-cta[id]-st):-cta[id]):0;
+          /* las que no se pueden restar porque ya estaba a 0 quedan marcadas: si se deshace el cambio, no se suman */
+          faltan=cta[id]<0&&e.stock?Math.max(0,-cta[id]-st):0;
           for(i=lineas.length-1;i>=0&&faltan>0;i--){if(lineas[i].articulo===id&&!lineas[i].devuelta&&!lineas[i].sinStock){lineas[i].sinStock=true;faltan--;}}
           if(art&&mov){d2=sinId(art);d2.stock=Math.max(0,st+mov);if(d2.stock!==st){filas.push({col:'articulos',id:id,data:d2});toca=true;}}
         });
@@ -2785,7 +2805,8 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
   }
   /* cambia una compra de q0 a c0 €/ud por otra de q1 a c1 (compra nueva: q0=0; borrada: q1=0).
      falta: lo que no se pudo restar la otra vez porque ya estaba gastado; se descuenta antes de volver a sumar */
-  function mpAplicar(m,q0,c0,q1,c1,falta){
+  function mpAplicar(m,q0,c0,q1,c1,falta,en){
+    if(q1===q0||(m.manual||0)>(en||0))falta=0;
     var st=Number(m.stock)||0,c=Number(m.coste)||0,dq=q1-q0,n,v,x=st-(falta||0)+dq;
     if(!(c1>0))c1=c;
     if(q0>0&&st>0)c+=(c1-c0)*Math.min(q0,st)/st;
@@ -2846,13 +2867,21 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     if(d.nueva)p=p.then(function(){cfg=C3D.cfg();cfg.categorias.push({nombre:d.fam,unidad:d.unidad});return C3D.guardarCfg(cfg).then(function(){d.nueva=false;});});
     return p.then(function(){
       var filas=[],m=viejo?buscarEn('materias',viejo.id):c3Variante(d.fam,d.nombre),n=null,x={falta:0},mid=viejo?viejo.id:(m?m.id:nuevoId()),nota='';
+      if(id){
+        var act=buscarEn('finanzas',id);
+        if(!act)throw {aviso:'Este gasto se ha borrado en otro dispositivo. No se ha cambiado nada.'};
+        if(viejo&&act.mp&&(act.mp.cantidad!==viejo.cantidad||act.mp.ud!==viejo.ud)){
+          if(act.mp.cantidad===d.q&&act.mp.ud===d.ud&&act.dia===mov.dia&&act.metodo===mov.metodo&&act.concepto===mov.concepto)return mpFrase(act.mp,act.importe);   /* el intento anterior sí llegó */
+          throw {aviso:'Este gasto ha cambiado (quizá en otro dispositivo). Vuelve atrás y ábrelo otra vez.'};
+        }
+      }
       if(!id&&buscarEn('finanzas',nid))return mpFrase(buscarEn('finanzas',nid).mp,buscarEn('finanzas',nid).importe);   /* el intento anterior sí llegó */
       if(m&&viejo&&m.unidad!==viejo.unidad){nota=' El Laboratorio no cambia: '+viejo.nombre+' se mide ahora en '+m.unidad+' y esta compra está en '+viejo.unidad+'.';x.falta=viejo.falta||0;m=null;}
       else if(viejo&&!m)nota=' Esa materia prima ya no está en el Laboratorio: solo cambia el gasto.';
       if(m){
-        n=sinId(m);x=mpAplicar(m,viejo?viejo.cantidad:0,viejo?viejo.ud:0,d.q,d.ud,viejo?viejo.falta:0);n.stock=x.stock;n.coste=x.coste;
+        n=sinId(m);x=mpAplicar(m,viejo?viejo.cantidad:0,viejo?viejo.ud:0,d.q,d.ud,viejo?viejo.falta:0,viejo?viejo.faltaEn:0);if(viejo&&viejo.cantidad===d.q&&viejo.falta)x.falta=viejo.falta;n.stock=x.stock;n.coste=x.coste;
         if(n.unidad==='m2'&&d.largo>0&&d.ancho>0){n.largo=d.largo;n.ancho=d.ancho;}
-        if(x.falta)nota=' Ya habías gastado parte, así que el stock se queda en 0.';
+        if(x.falta&&(!viejo||viejo.cantidad!==d.q))nota=' Ya habías gastado parte, así que el stock se queda en 0.';
       }else if(!viejo){
         n={nombre:d.nombre,unidad:d.unidad,stock:c3R4(d.q),coste:d.ud,categoria:d.fam,creado:Date.now()};
         if(d.unidad==='m2'){n.largo=d.largo;n.ancho=d.ancho;}
@@ -2860,7 +2889,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
       if(n)filas.push({col:'materias',id:mid,data:n});
       mov.tipo='gasto';mov.importe=d.total;mov.categoria=FIN_MP;
       mov.mp={id:mid,nombre:viejo?viejo.nombre:c3NomMP(n),cantidad:d.q,unidad:viejo?viejo.unidad:d.unidad,ud:d.ud,modo:d.modo};
-      if(x.falta)mov.mp.falta=x.falta;
+      if(x.falta){mov.mp.falta=x.falta;mov.mp.faltaEn=viejo&&viejo.cantidad===d.q?(viejo.faltaEn||0):Date.now();}
       filas.push({col:'finanzas',id:nid,data:mov});
       return guardarJuntos(filas).then(function(){return mpFrase(mov.mp,d.total)+(n?' Ahora tienes '+c3Cant(n.stock)+' '+n.unidad+' en el Laboratorio.':'')+nota;});
     });
@@ -2943,7 +2972,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
   }
   C3A['c3-tab']=function(el){S.c3.tab=el.getAttribute('data-t');S.c3.mpForm=null;S.c3.borrar=null;S.c3.uRen=null;S.c3.prodForm=null;S.c3.prodBorrar=null;S.c3.verFaltan=null;S.c3.addTipo=false;S.c3.picker=false;S.c3.fab=1;S.c3.addUnidad=false;S.c3.catBorrar=null;S.c3.f={};pintar();};
   C3A['c3-mp-nueva']=function(){S.c3.mpForm={id:null};S.c3.borrar=null;S.c3.addUnidad=false;S.c3.f=c3FormVacio();pintar();window.scrollTo(0,0);};
-  C3A['c3-mp-editar']=function(el){var m=C3D.uno('materias',el.getAttribute('data-id'));if(!m)return;S.c3.mpForm={id:m.id};S.c3.borrar=null;S.c3.addUnidad=false;S.c3.f={nombre:m.nombre,unidad:m.unidad,stock:c3Txt(m.stock),coste:c3Txt(m.coste),costeModo:'ud',largo:c3Txt(m.largo),ancho:c3Txt(m.ancho),categoria:m.categoria||'',catModo:'',catNueva:''};pintar();window.scrollTo(0,0);};
+  C3A['c3-mp-editar']=function(el){var m=C3D.uno('materias',el.getAttribute('data-id'));if(!m)return;S.c3.mpForm={id:m.id,stock:Number(m.stock)||0,coste:Number(m.coste)||0};S.c3.borrar=null;S.c3.addUnidad=false;S.c3.f={nombre:m.nombre,unidad:m.unidad,stock:c3Txt(m.stock),coste:c3Txt(m.coste),costeModo:'ud',largo:c3Txt(m.largo),ancho:c3Txt(m.ancho),categoria:m.categoria||'',catModo:'',catNueva:''};pintar();window.scrollTo(0,0);};
   C3A['c3-mp-cancelar']=function(){S.c3.mpForm=null;S.c3.addUnidad=false;S.c3.f={};pintar();};
   C3A['c3-mp-guardar']=function(){
     if(S.ocupado)return;
@@ -2976,8 +3005,12 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
       if(ya.unidad!==f.unidad){S.aviso=c3NomMP(ya)+' ya está medida en '+ya.unidad+'. Elige esa unidad para poder sumarla.';pintar();return;}
       if(!(stock>0)){S.aviso=c3NomMP(ya)+' ya está en la lista. Escribe la cantidad que quieres sumar, o usa «Modificar».';pintar();return;}
       S.ocupado=true;S.aviso=null;pintar();
+      var fo=S.c3.mpForm;fo.nid=fo.nid||nuevoId();
       sbAlDia().then(function(){
-        var act=buscarEn('materias',ya.id)||ya,n=sinId(act),x=mpAplicar(act,0,0,stock,coste);n.stock=x.stock;n.coste=x.coste;
+        var act=buscarEn('materias',ya.id),n,x;
+        if(!act)throw {aviso:'Esa materia prima se ha borrado en otro dispositivo. Vuelve a intentarlo.'};
+        n=sinId(act);
+        if(act.suma!==fo.nid){x=mpAplicar(act,0,0,stock,coste);n.stock=x.stock;n.coste=x.coste;n.suma=fo.nid;}   /* suma: si el intento anterior llegó, no se repite */
         return guardarJuntos([{col:'materias',id:ya.id,data:n}]).then(function(){S.ocupado=false;S.c3.mpForm=null;S.c3.f={};S.hecho='Sumado. Ahora tienes '+c3Cant(n.stock)+' '+n.unidad+' de '+c3NomMP(n)+'.';pintar();window.scrollTo(0,0);});
       }).then(null,fallo);
       return;
@@ -2986,7 +3019,18 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
     if(m2){data.largo=c3Num(f.largo);data.ancho=c3Num(f.ancho);}
     S.ocupado=true;S.aviso=null;pintar();
     p=Promise.resolve();
-    if(nueva){cfg.categorias.push({nombre:fam,unidad:f.unidad});p=C3D.guardarCfg(cfg);}
+    if(id)p=sbAlDia().then(function(){
+      var fo=S.c3.mpForm,act=buscarEn('materias',id),tocaS,tocaC;
+      if(!act)throw {aviso:'Esa materia prima se ha borrado en otro dispositivo.'};
+      tocaS=c3R4(stock)!==c3R4(fo.stock);tocaC=f.costeModo==='total'||c3R4(coste)!==c3R4(fo.coste);
+      if((c3R4(act.stock)!==c3R4(fo.stock)&&(tocaS||f.costeModo==='total'))||(c3R4(act.coste)!==c3R4(fo.coste)&&tocaC)){
+        fo.stock=Number(act.stock)||0;fo.coste=Number(act.coste)||0;f.stock=c3Txt(act.stock);f.coste=c3Txt(act.coste);f.costeModo='ud';
+        throw {aviso:'Mientras tenías esto abierto ha cambiado: ahora hay '+c3Cant(act.stock)+' '+act.unidad+' a '+euros(act.coste)+'. Ya sale actualizado; corrígelo si hace falta y guarda otra vez.'};
+      }
+      if(!tocaS)data.stock=Number(act.stock)||0;else data.manual=Date.now();
+      if(!tocaC)data.coste=Number(act.coste)||0;
+    });
+    if(nueva)p=p.then(function(){cfg=C3D.cfg();cfg.categorias.push({nombre:fam,unidad:f.unidad});return C3D.guardarCfg(cfg);});
     p.then(function(){if(id)return C3D.cambiar('materias',id,data);data.creado=Date.now();return C3D.crear('materias',data);})
      .then(function(){
        S.ocupado=false;S.c3.mpForm=null;S.c3.f={};
@@ -3629,7 +3673,7 @@ textarea.campo.texto{min-height:96px;font-family:var(--f-texto);font-size:16px;l
         if(e.id&&!buscarEn('finanzas',e.id)){finCerrar('Ese gasto ya estaba borrado.');return;}
         return quitarDoc('finanzas',e.id).then(function(){
           if(!mt){finCerrar(e.tipo==='gasto'?'Gasto borrado.':'Ingreso borrado.');return;}
-          x=mpAplicar(mt,e.mp.cantidad,e.mp.ud,0,e.mp.ud,e.mp.falta);
+          x=mpAplicar(mt,e.mp.cantidad,e.mp.ud,0,e.mp.ud,e.mp.falta,e.mp.faltaEn);
           return cambiar('materias',mt.id,{stock:x.stock,coste:x.coste}).then(function(){finCerrar('Gasto borrado. Ahora tienes '+c3Cant(x.stock)+' '+mt.unidad+' de '+e.mp.nombre+' en el Laboratorio.');},
             function(){finCerrar('Gasto borrado.');S.aviso='No se ha podido restar '+e.mp.nombre+' del Laboratorio. Corrige el stock allí a mano.';pintar();});
         });

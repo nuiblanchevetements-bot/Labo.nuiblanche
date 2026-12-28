@@ -59,6 +59,7 @@ function fakeClient(dev){
           if(i>=0)SERVER.docs[i]=n;else SERVER.docs.push(n);
         }
         SERVER.log.push(['upsert',b._rows.length]);
+        if(SERVER.sinRespuesta){SERVER.sinRespuesta=false;SERVER.caido=true;return {error:ERR_RED};}   /* llega al servidor pero se corta antes de contestar */
         return {error:null};
       }
       if(b._m==='delete'){
@@ -874,7 +875,7 @@ const COPIA2={version:2,fecha:Date.now(),cats:['Beanies'],articulos:[{id:'old1',
     set(e,'f-ve_fecha',h7);click(e,'[data-a="ve-guardar"]');await sleep(120);ok(D7('ventas','s3d').total===-15&&D7('ventas','s3d').dia===h7,'3. cambiar solo la fecha no cambia el importe');
     /* 12 */
     await mod('menuVentas');click(e,'[data-a="ir"][data-p="historico"]');await sleep(5);click(e,'[data-a="ver"][data-id="s3"]');await sleep(5);set(e,'f-motivo','error');click(e,'[data-a="anular"]');await sleep(120);
-    await mod('menuVentas');ok(/^0,00/.test(W7.querySelector('.resumen b').textContent.replace(/\s/g,' ')),'12. al anular una venta, su devolución deja de restar');
+await mod('finanzas');if(d7.slice(0,7)===h7.slice(0,7))ok(/^40,00/.test(dat()[0]),'12. en Finanzas, al anular una venta su devolución deja de restar: '+dat()[0]);
     /* 8 y 9 */
     await mod('calculo');click(e,'[data-a="c3-tab"][data-t="mp"]');await sleep(5);click(e,'[data-a="c3-mp-nueva"]');await sleep(5);c3('nombre','A medias');click(e,'[data-a="c3-mp-gasto"][data-v="si"]');await sleep(5);
     await mod('finanzas');click(e,'[data-a="fin-nuevo"][data-v="gasto"]');await sleep(5);click(e,'[data-a="atras"]');await sleep(5);await mod('calculo');
@@ -888,6 +889,65 @@ const COPIA2={version:2,fecha:Date.now(),cats:['Beanies'],articulos:[{id:'old1',
     /* 14 */
     await venta('s2');set(e,'f-ve_precio_0','99');click(e,'[data-a="atras"]');await sleep(5);ok(/cambios sin guardar/.test(txt(e))&&W7.getElementById('f-ve_precio_0').value==='99','14. Atrás en una venta con cambios: avisa');
     click(e,'[data-a="atras"]');await sleep(5);ok(!hay(e,'#f-ve_precio_0')&&D7('ventas','s2').total===20,'14. y a la segunda sale sin guardar');
+    ok(e.errs.length===0,'sin errores de JavaScript '+e.errs.join('|'));
+  }
+
+  seccion('Segunda revisión: reintentos, formularios abiertos y caja');
+  {
+    const u8='88888888-8888-4888-8888-888888888888';usuario('s@x.com',u8);
+    const e=abrir({});await sleep(60);await entrar(e,'s@x.com');const W8=e.window.document;
+    const fd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),hoy=fd(new Date()),ay=new Date(Date.now()-86400000),ayer=fd(ay);
+    const L8=(a,p,x)=>Object.assign({articulo:a,cat:'Beanies',nombre:'Gorro '+a,precio:p},x||{});
+    const V8=(id,dd,ls,x)=>Object.assign({id,ts:dd===hoy?Date.now():ay.getTime(),dia:dd,tipo:'venta',subtotal:20,descuento:0,total:20,efectivo:20,tarjeta:0,lineas:ls},x||{});
+    click(e,'.ini-puntos');await sleep(5);cargarArchivo(e,{version:3,cierres:[],articulos:[{id:'A',cat:'Beanies',nombre:'Gorro A',precio:20,stock:5,creado:1},{id:'B',cat:'Beanies',nombre:'Gorro B',precio:20,stock:4,creado:2}],
+      ventas:[V8('x1',ayer,[L8('A',20)]),V8('x2',ayer,[L8('A',20,{devuelta:true})]),V8('x2d',hoy,[L8('A',20)],{tipo:'devolucion',origen:'x2',subtotal:-20,total:-20,efectivo:-20}),V8('x3',ayer,[L8('A',20)])],
+      calc:{hh:10,unidades:['ud','m','m2'],categorias:[{nombre:'Cinta',unidad:'m'}]},productos:[],materias:[{id:'c1',categoria:'Cinta',nombre:'Negra',unidad:'m',stock:10,coste:2,creado:1}]});await sleep(60);click(e,'[data-a="rest-si"]');await sleep(250);
+    const G=(c,i)=>doc(u8,c,i),c3=(k,v)=>set(e,'c3-'+k,v),fz=()=>docsDe(u8,'finanzas');
+    const otro=(c,i,x)=>{const y=SERVER.docs.find(z=>z.user_id===u8&&z.col===c&&z.id===i);Object.assign(y.data,x);y.updated_at=ahora();};
+    const ini=async()=>{for(let i=0;i<8&&!hay(e,'.modulo');i++){if(hay(e,'[data-a="nav"][data-p="inicio"]'))click(e,'[data-a="nav"][data-p="inicio"]');else click(e,'[data-a="atras"]');await sleep(5);}};
+    const mod=async p=>{await ini();click(e,'.modulo[data-p="'+p+'"]');await sleep(5);};
+    const lab=async()=>{await mod('calculo');if(!hay(e,'#c3-stock')&&!hay(e,'[data-a="c3-mp-nueva"]'))click(e,'[data-a="c3-tab"][data-t="mp"]');await sleep(5);};
+    const g=async()=>{click(e,'[data-a="c3-mp-guardar"]');await sleep(150);};
+    const venta=async id=>{await mod('menuVentas');click(e,'[data-a="ir"][data-p="historico"]');await sleep(5);click(e,'[data-a="hist-orden"][data-v="fecha"]');await sleep(5);click(e,'[data-a="ver"][data-id="'+id+'"]');await sleep(5);};
+    /* respuesta perdida */
+    await lab();click(e,'[data-a="c3-mp-comprar"]');await sleep(5);c3('stock','5');c3('coste','10');SERVER.sinRespuesta=true;await g();SERVER.caido=false;await g();
+    ok(G('materias','c1').stock===15&&fz().length===1,'compra cuya respuesta se pierde: al reintentar no se repite ('+G('materias','c1').stock+')');
+    await mod('finanzas');click(e,'[data-a="fin-abrir"]');await sleep(5);c3('stock','8');c3('coste','16');SERVER.sinRespuesta=true;click(e,'[data-a="fin-guardar"]');await sleep(150);SERVER.caido=false;click(e,'[data-a="fin-guardar"]');await sleep(150);
+    ok(G('materias','c1').stock===18&&fz().length===1,'lo mismo al modificarla ('+G('materias','c1').stock+')');
+    await lab();click(e,'[data-a="c3-mp-comprar"]');await sleep(5);click(e,'[data-a="c3-mp-gasto"][data-v="no"]');await sleep(5);c3('stock','5');SERVER.sinRespuesta=true;await g();SERVER.caido=false;await g();
+    ok(G('materias','c1').stock===23,'y al sumar sin gasto ('+G('materias','c1').stock+')');
+    /* formulario Modificar abierto mientras se compra en Finanzas */
+    await lab();click(e,'[data-a="c3-mp-editar"]');await sleep(5);
+    await mod('finanzas');click(e,'[data-a="fin-nuevo"][data-v="gasto"]');await sleep(5);click(e,'[data-a="fin-cat"][data-v="Materia prima"]');await sleep(5);{const x=W8.getElementById('c3-catSel');x.value='0';x.dispatchEvent(new e.window.Event('change',{bubbles:true}));}await sleep(5);
+    click(e,'[data-a="c3-mp-var"]');await sleep(5);c3('stock','2');c3('coste','4');click(e,'[data-a="fin-guardar"]');await sleep(150);
+    await lab();ok(hay(e,'#c3-stock')&&G('materias','c1').stock===25,'el formulario a medias sigue abierto');
+    c3('nombre','Negra mate');await g();ok(G('materias','c1').stock===25&&G('materias','c1').nombre==='Negra mate','guardar otra cosa en «Modificar» no borra la compra hecha entretanto');
+    click(e,'[data-a="c3-mp-editar"]');await sleep(5);otro('materias','c1',{stock:20});c3('stock','30');await g();
+    ok(G('materias','c1').stock===20&&/ha cambiado: ahora hay 20 m/.test(txt(e)),'si el stock ha cambiado en otro dispositivo, avisa antes de pisarlo');
+    c3('stock','30');await g();ok(G('materias','c1').stock===30,'y a la segunda guarda la corrección');
+    /* falta vieja */
+    otro('materias','c1',{stock:1});await mod('finanzas');
+    const compra=async(q,c)=>{await mod('finanzas');click(e,'[data-a="fin-abrir"][data-id="'+fz()[0].id+'"]');await sleep(5);if(q)c3('stock',q);if(c)set(e,'f-fin_concepto',c);click(e,'[data-a="fin-guardar"]');await sleep(150);};
+    await compra('4');ok(G('materias','c1').stock===0&&fz()[0].data.mp.falta===3,'compra ya gastada: queda en 0 y se recuerda lo que faltó');
+    otro('materias','c1',{stock:10});await compra(null,'Tienda de Lyon');ok(G('materias','c1').stock===10&&fz()[0].data.concepto==='Tienda de Lyon','cambiar solo la descripción no toca el stock ('+G('materias','c1').stock+')');
+    /* gasto borrado en otro dispositivo */
+    await mod('finanzas');const idg=fz()[0].id;click(e,'[data-a="fin-abrir"][data-id="'+idg+'"]');await sleep(5);click(e,'[data-a="fin-borrar"]');SERVER.docs=SERVER.docs.filter(x=>!(x.user_id===u8&&x.id===idg));click(e,'[data-a="fin-borrar"]');await sleep(150);
+    ok(G('materias','c1').stock===10&&/ya estaba borrado/.test(txt(e)),'un gasto ya borrado en otro dispositivo no resta dos veces');
+    /* venta borrada en otro dispositivo */
+    await venta('x3');click(e,'[data-a="ve-abrir"]');await sleep(5);set(e,'f-ve_precio_0','25');SERVER.docs=SERVER.docs.filter(x=>!(x.user_id===u8&&x.id==='x3'));click(e,'[data-a="ve-guardar"]');await sleep(150);
+    ok(!G('ventas','x3'),'una venta borrada en otro dispositivo no vuelve a aparecer');
+    /* no tocar piezas y luego anular */
+    await venta('x1');click(e,'[data-a="ve-abrir"]');await sleep(5);click(e,'[data-a="ve-cambiar"]');await sleep(5);click(e,'[data-a="ve-art"][data-id="B"]');await sleep(5);click(e,'[data-a="ve-stock"][data-v="no"]');await sleep(5);click(e,'[data-a="ve-guardar"]');await sleep(150);
+    ok(G('articulos','A').stock===5&&G('articulos','B').stock===4,'«ya están bien»: no toca las piezas');
+    set(e,'f-motivo','error');click(e,'[data-a="anular"]');await sleep(150);ok(G('articulos','B').stock===5,'al anularla después, la pieza sí vuelve a la tienda');
+    /* caja de hoy con devolución de una venta de ayer */
+    const caja=()=>W8.querySelector('.resumen b').textContent.replace(/\s/g,' ');
+    await mod('menuVentas');ok(/20,00/.test(caja()),'devolución de hoy de una venta de ayer: sale de la caja');
+    await venta('x2');set(e,'f-motivo','error');click(e,'[data-a="anular"]');await sleep(150);await mod('menuVentas');ok(/^.20,00/.test(caja()),'y sigue saliendo aunque se anule la venta de ayer: '+caja());
+    /* dos toques sin red */
+    await mod('menuStock');click(e,'[data-a="ir"][data-p="articulos"]');await sleep(5);
+    if(hay(e,'[data-a="uds-art"][data-id="A"][data-d="1"]')){SERVER.caido=true;click(e,'[data-a="uds-art"][data-id="A"][data-d="1"]');click(e,'[data-a="uds-art"][data-id="A"][data-d="1"]');await sleep(80);SERVER.caido=false;click(e,'[data-a="uds-art"][data-id="A"][data-d="1"]');await sleep(80);ok(G('articulos','A').stock===6,'dos toques sin red no dejan piezas fantasma ('+G('articulos','A').stock+')');}
+    else{await mod('menuStock');click(e,'[data-a="ir"][data-p="stock"]');await sleep(5);const s='[data-a="uds-art"][data-id="A"][data-d="1"]';SERVER.caido=true;click(e,s);click(e,s);await sleep(80);SERVER.caido=false;click(e,s);await sleep(80);ok(G('articulos','A').stock===6,'dos toques sin red no dejan piezas fantasma ('+G('articulos','A').stock+')');}
     ok(e.errs.length===0,'sin errores de JavaScript '+e.errs.join('|'));
   }
 
