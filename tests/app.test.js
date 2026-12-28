@@ -10,7 +10,7 @@ const HTML=fs.readFileSync(process.env.APP_HTML||path.join(__dirname,'..','index
 const URL_APP='https://nuiblanchevetements-bot.github.io/Labo.nuiblanche/';
 
 /* ---------- Supabase de mentira: datos en memoria, con RLS simulada por usuario ---------- */
-const SERVER={docs:[],files:{},users:{},tick:0,log:[],caido:false,confirmar:true,siguienteFallo:null};
+const SERVER={sug:[],admins:['11111111-1111-4111-8111-111111111111'],docs:[],files:{},users:{},tick:0,log:[],caido:false,confirmar:true,siguienteFallo:null};
 function usuario(email,id,pw){SERVER.users[email]={id,email,pw:pw||'12345678',confirmado:true};}
 usuario('a@x.com','11111111-1111-4111-8111-111111111111');
 usuario('b@x.com','22222222-2222-4222-8222-222222222222');
@@ -23,6 +23,17 @@ function fakeClient(dev){
   let current=dev.session||null;const subs=[];
   const uid=()=>current&&current.user.id;
   const emit=(ev,s)=>subs.forEach(cb=>cb(ev,s));
+  function tablaSug(t){   /* RLS: cada cuenta ve las suyas; el administrador, todas */
+    const b={_id:null,_up:null},adm=()=>SERVER.admins.includes(uid());
+    b.select=()=>b;b.order=()=>b;b.limit=()=>b;b.update=c=>{b._up=c;return b;};b.eq=(k,v)=>{b._id=v;return b;};
+    b.then=(res,rej)=>red().then(()=>{
+      if(SERVER.caido)return {data:null,error:ERR_RED};
+      if(t==='administradores')return {data:adm()?[{user_id:uid()}]:[],error:null};
+      if(b._up){if(adm())SERVER.sug.filter(x=>x.id===b._id).forEach(x=>Object.assign(x,b._up));return {error:null};}
+      return {data:SERVER.sug.filter(x=>adm()||x.user_id===uid()).slice().reverse().map(x=>Object.assign({},x)),error:null};
+    }).then(res,rej);
+    return b;
+  }
   function builder(){
     const b={_m:'select',_f:[],_ord:[],_r:null,_lim:null,_count:false,_rows:null,_gte:null};
     b.select=(c,o)=>{b._count=!!(o&&o.count);return b;};
@@ -71,7 +82,14 @@ function fakeClient(dev){
   if(/type=recovery/.test(hash)&&/access_token=ok/.test(hash)){const u=SERVER.users[dev.recoveryEmail];current={user:{id:u.id,email:u.email}};recovery=true;}
   setTimeout(()=>{if(recovery)emit('PASSWORD_RECOVERY',current);},1);
   return {
-    from:t=>{if(t!=='docs')throw new Error('tabla '+t);return builder();},
+    from:t=>{if(t==='docs')return builder();if(t==='sugerencias'||t==='administradores')return tablaSug(t);throw new Error('tabla '+t);},
+    functions:{invoke:(n,o)=>red().then(()=>{   /* como supabase/functions/sugerencia */
+      if(n!=='sugerencia')throw new Error('función '+n);
+      if(SERVER.caido)return {data:null,error:{name:'FunctionsFetchError',context:{}}};
+      if(SERVER.sugLimite)return {data:null,error:{name:'FunctionsHttpError',context:{status:429}}};
+      SERVER.sug.push({id:'s'+(SERVER.sug.length+1),user_id:uid(),correo:current.user.email,sobre:o.body.sobre,texto:o.body.texto,fotos:o.body.fotos,audio:o.body.audio,estado:'nueva',creado:ahora()});
+      return {data:{ok:true,avisado:true},error:null};
+    })},
     rpc:(n,a)=>red().then(()=>{
       if(SERVER.caido)return {error:ERR_RED};
       if(!uid())return {error:{message:'JWT expired'}};
@@ -80,8 +98,9 @@ function fakeClient(dev){
       if(d){d.data=Object.assign({},d.data,JSON.parse(JSON.stringify(a.p_campos)));d.updated_at=ahora();}   /* como docs_merge: solo si existe */
       return {error:null};
     }),
-    storage:{from:()=>({upload:(ruta,blob,o)=>red().then(()=>{
-      if(SERVER.caido)return {error:ERR_RED};
+    storage:{from:()=>({createSignedUrls:rs=>red().then(()=>({data:rs.map(q=>({path:q,signedUrl:'https://firmada.test/'+q,error:null})),error:null})),upload:(ruta,blob,o)=>red().then(()=>{
+      if(SERVER.caido||SERVER.storageCaido)return {error:ERR_RED};
+      if(SERVER.alSubir)SERVER.alSubir(ruta);   /* para simular lo que hace otro dispositivo mientras se sube una foto */
       if(!ruta.startsWith(uid()+'/'))return {error:{message:'new row violates row-level security policy',statusCode:'403'}};
       if(SERVER.files[ruta])return {error:{message:'The resource already exists',statusCode:'409'}};
       SERVER.files[ruta]={size:blob.size,tipo:o&&o.contentType};return {data:{path:ruta},error:null};
@@ -132,7 +151,11 @@ function abrir(dev){
       w.supabase={createClient:()=>fakeClient(dev)};
       w.indexedDB=dev.idb;
       w.addEventListener('error',e=>errs.push('ERR '+e.message));
-      w.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){}});
+      w.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){},beginPath(){},moveTo(){},lineTo(){dev.lineas=(dev.lineas||0)+1;},stroke(){},arc(){},fill(){}});
+      w.navigator.mediaDevices={getUserMedia:()=>dev.sinMicro?Promise.reject({name:'NotAllowedError'}):Promise.resolve({getTracks:()=>[{stop(){dev.microCerrado=(dev.microCerrado||0)+1;}}]})};
+      w.MediaRecorder=function(st,o){this.mimeType=o.mimeType;this.state='inactive';this.start=()=>{this.state='recording';};this.stop=()=>{this.state='inactive';setTimeout(()=>{this.ondataavailable({data:new w.Blob(['voz'])});this.onstop();},1);};};
+      w.MediaRecorder.isTypeSupported=x=>/webm/.test(x);
+      w.URL.revokeObjectURL=()=>{};
       w.HTMLCanvasElement.prototype.toDataURL=()=>'data:image/jpeg;base64,'+Buffer.from('miniaturafalsa').toString('base64');
       w.Image=function(){const o={naturalWidth:800,naturalHeight:600,width:800,height:600};let u='';Object.defineProperty(o,'src',{get:()=>u,set:v=>{u=v;setTimeout(()=>{if(o.onload)o.onload();},1);}});return o;};   /* una foto "se abre" al momento */
       w.scrollTo=()=>{};
@@ -286,7 +309,7 @@ const COPIA2={version:2,fecha:Date.now(),cats:['Beanies'],articulos:[{id:'old1',
   SERVER.docs.push({user_id:UA,col:'articulos',id:'leg1',data:{cat:'Beanies',nombre:'Legado',precio:5,stock:1,creado:1,img:FOTO},updated_at:new Date(Date.now()+99999).toISOString()});
   const A5={session:{user:{id:UA,email:'a@x.com'}}};const d5=abrir(A5);await sleep(200);
   click(d5,'[data-a="ir"][data-p="ajustes"]');await sleep(10);
-  ok(hay(d5,'[data-a="fotos-mover"]')&&/Hay 1 fichas con fotos/.test(txt(d5)),'Ajustes avisa de que hay 1 ficha con foto dentro de los datos');
+  ok(hay(d5,'[data-a="fotos-mover"]')&&/Hay 1 ficha con fotos/.test(txt(d5)),'Ajustes avisa de que hay 1 ficha con foto dentro de los datos');
   click(d5,'[data-a="fotos-mover"]');await sleep(400);
   const leg=doc(UA,'articulos','leg1');
   ok(leg.foto&&leg.fm&&!leg.img&&/ya tiene sus fotos en la nube|ya tienen sus fotos/.test(txt(d5)),'las mueve a Storage y lo dice');
@@ -491,6 +514,163 @@ const COPIA2={version:2,fecha:Date.now(),cats:['Beanies'],articulos:[{id:'old1',
   await sleep(60);
   ok(/demasiado antiguo/.test(txt(dold)),'librería que no arranca (Safari antiguo): lo explica');
 
+  /* ================= fotos: carreras, fallos, tamaños, copias exportadas ================= */
+  seccion('Mover fotos: no pisa cambios hechos mientras tanto, no resucita borrados y no pierde nada si falla');
+  usuario('c@x.com','44444444-4444-4444-8444-444444444444');const UC=SERVER.users['c@x.com'].id;
+  const T=()=>new Date(Date.now()+99999+(++SERVER.tick)).toISOString();
+  const FOTO3='data:image/jpeg;base64,'+Buffer.from('terceraf'.repeat(30)).toString('base64');
+  const srv=(u,col,id)=>SERVER.docs.find(y=>y.user_id===u&&y.col===col&&y.id===id);
+  SERVER.docs.push({user_id:UC,col:'articulos',id:'r1',data:{cat:'Beanies',nombre:'Carrera',precio:5,stock:1,creado:1,img:FOTO3},updated_at:T()});
+  SERVER.docs.push({user_id:UC,col:'articulos',id:'r2',data:{cat:'Beanies',nombre:'Se borra',precio:5,stock:1,creado:2,img:FOTO2},updated_at:T()});
+  SERVER.docs.push({user_id:UC,col:'articulos',id:'r3',data:{cat:'Beanies',nombre:'Se edita',precio:5,stock:1,creado:3,img:FOTO},updated_at:T()});
+  SERVER.docs.push({user_id:UC,col:'ventas',id:'vv',data:{tipo:'venta',ts:3,dia:'2026-12-01',total:5,efectivo:5,tarjeta:0,descuento:0,subtotal:5,lineas:[{cat:'Beanies',nombre:'Antigua',precio:5,img:FOTO3}]},updated_at:T()});
+  SERVER.docs.push({user_id:UC,col:'encargos',id:'ee',data:{cliente:'Ana',estado:'pendiente',creado:1,cambiado:1,lineas:[{tipo:'medida',nombre:'X',cat:'Beanies',precio:3,fotos:[FOTO]}]},updated_at:T()});
+  const C1={session:{user:{id:UC,email:'c@x.com'}}};const dc=abrir(C1);await sleep(200);
+  /* editar un artículo con foto dentro y ponerle otra foto: la vieja no puede quedarse dentro */
+  click(dc,'[data-a="nav"][data-p="menuStock"]');await sleep(5);
+  click(dc,'[data-a="ir"][data-p="articulos"]');await sleep(10);
+  click(dc,'[data-a="art-editar"][data-id="r3"]');await sleep(10);
+  const fc=dc.window.document.getElementById('foto-cambio');
+  Object.defineProperty(fc,'files',{value:[new dc.window.File([Buffer.from('jpegnuevo')],'n.jpg',{type:'image/jpeg'})],configurable:true});
+  fc.dispatchEvent(new dc.window.Event('change',{bubbles:true}));await sleep(60);
+  click(dc,'[data-a="art-guardar"]');await sleep(80);
+  const r3=doc(UC,'articulos','r3');
+  ok(r3.foto&&r3.foto.startsWith(UC+'/')&&r3.fm&&!r3.img,'editar con foto nueva: queda la nueva en Storage y se quita la vieja de dentro de la ficha');
+  await aInicio(dc);
+  click(dc,'[data-a="ir"][data-p="ajustes"]');await sleep(10);
+  ok(/Hay 4 fichas con fotos/.test(txt(dc)),'cuenta las fichas pendientes, también ventas y encargos (4)');
+  SERVER.storageCaido=true;
+  click(dc,'[data-a="fotos-mover"]');await sleep(300);
+  ok(srv(UC,'articulos','r1').data.img===FOTO3&&srv(UC,'ventas','vv').data.lineas[0].img===FOTO3&&srv(UC,'encargos','ee').data.lineas[0].fotos[0]===FOTO,'si las fotos no se pueden subir, se quedan en su ficha (no se pierde nada)');
+  ok(/4 fichas no se han podido mover/.test(txt(dc))&&hay(dc,'[data-a="fotos-mover"]'),'lo dice y deja volver a intentarlo');
+  SERVER.storageCaido=false;
+  let subidas=0;
+  SERVER.alSubir=()=>{   /* mientras sube la primera foto, otro dispositivo vende/cambia r1 y borra r2 */
+    if(++subidas!==1)return;
+    const x=srv(UC,'articulos','r1');x.data.stock=7;x.data.precio=6;x.updated_at=T();
+    SERVER.docs=SERVER.docs.filter(y=>!(y.user_id===UC&&y.col==='articulos'&&y.id==='r2'));
+  };
+  click(dc,'[data-a="fotos-mover"]');click(dc,'[data-a="fotos-mover"]');await sleep(500);
+  SERVER.alSubir=null;
+  const r1=doc(UC,'articulos','r1');
+  ok(r1.stock===7&&r1.precio===6,'lo que otro dispositivo cambió mientras se subían las fotos no se pisa (stock '+r1.stock+', precio '+r1.precio+')');
+  ok(r1.foto&&r1.fm&&!r1.img,'y la ficha queda con sus fotos en Storage');
+  ok(!srv(UC,'articulos','r2'),'una ficha borrada en otro dispositivo mientras tanto no vuelve a aparecer');
+  ok(srv(UC,'ventas','vv').data.lineas[0].img.indexOf(PREF+UC+'/')===0,'venta con foto dentro: la foto pasa a Storage');
+  ok(srv(UC,'encargos','ee').data.lineas[0].fotos[0].indexOf(PREF+UC+'/')===0,'encargo con foto dentro: la foto pasa a Storage');
+  ok(subidas===6,'doble toque en el botón: se mueve una sola vez ('+subidas+' subidas)');
+  ok(docsDe(UC).every(x=>JSON.stringify(x.data).indexOf('data:image')<0),'ya no queda ninguna foto dentro de los datos de la cuenta C');
+
+  seccion('Fotos de una copia: tamaño, formato, direcciones completas y miniaturas de otra app');
+  const GRANDE='data:image/jpeg;base64,'+Buffer.alloc(1700000,7).toString('base64');
+  const PNG='data:image/png;base64,'+Buffer.from('pngfalso'.repeat(10)).toString('base64');
+  const SVG='data:image/svg+xml;base64,'+Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>').toString('base64');
+  const fich0=new Set(Object.keys(SERVER.files));
+  const COPIA5={version:3,fecha:Date.now(),articulos:[
+      {id:'g1',cat:'Beanies',nombre:'Enorme',precio:1,stock:1,creado:1,img:GRANDE},
+      {id:'g2',cat:'Beanies',nombre:'Png',precio:1,stock:1,creado:2,img:PNG},
+      {id:'g3',cat:'Beanies',nombre:'Svg',precio:1,stock:1,creado:3,img:SVG},
+      {id:'g4',cat:'Beanies',nombre:'Web',precio:1,stock:1,creado:4,foto:'https://ejemplo.com/foto.jpg'},
+      {id:'g5',cat:'Beanies',nombre:'Ajena',precio:1,stock:1,creado:5,foto:UC+'/existe.jpg',fm:'blobdeclaude999'}],
+    ventas:[{id:'vc',ts:9,dia:'2026-12-02',tipo:'venta',total:1,efectivo:1,tarjeta:0,descuento:0,subtotal:1,lineas:[{cat:'Beanies',precio:1,mini:PNG}]}],cierres:[]};
+  cargarArchivo(dc,COPIA5);await sleep(60);click(dc,'[data-a="rest-si"]');await sleep(600);
+  const nuevos=Object.keys(SERVER.files).filter(k=>!fich0.has(k));
+  const deG1=nuevos.filter(k=>k.indexOf('copia-g1-')>=0);
+  ok(deG1.length===2&&deG1.every(k=>SERVER.files[k].size<1500000),'una foto de 1,7 MB se reduce antes de subirla ('+deG1.map(k=>SERVER.files[k].size).join(', ')+' bytes)');
+  const g2=doc(UC,'articulos','g2');
+  ok(/\.png$/.test(g2.foto)&&SERVER.files[g2.foto].tipo==='image/png','una foto PNG se sube como PNG');
+  const g3=doc(UC,'articulos','g3');
+  ok(g3.foto&&SERVER.files[g3.foto].tipo==='image/jpeg'&&!g3.img,'una imagen SVG (formato no admitido, podría llevar código) se convierte en JPEG');
+  ok(doc(UC,'articulos','g5').foto===UC+'/existe.jpg'&&!doc(UC,'articulos','g5').fm,'la miniatura de otra app (no existe aquí) se aparta; la foto buena se queda');
+  ok(JSON.stringify(doc(UC,'ventas','vc')).indexOf('data:image')<0,'venta de la copia con foto dentro: también va a Storage');
+  click(dc,'[data-a="nav"][data-p="menuStock"]');await sleep(5);
+  click(dc,'[data-a="ir"][data-p="articulos"]');await sleep(10);
+  const srcs=[...dc.window.document.querySelectorAll('#app img')].map(i=>i.getAttribute('src'));
+  ok(srcs.indexOf('https://ejemplo.com/foto.jpg')>=0&&!srcs.some(x=>x.indexOf(PREF+'https:')===0),'una foto que ya es una dirección completa se muestra tal cual (sin pegarle delante la del almacén)');
+  ok(srcs.indexOf(PREF+UC+'/existe.jpg')>=0,'si no hay miniatura válida, la lista usa la foto');
+
+  seccion('Copia exportada: se vuelve a cargar sin perder fotos');
+  await aInicio(dc);
+  click(dc,'[data-a="ir"][data-p="ajustes"]');await sleep(5);
+  click(dc,'[data-a="copia"]');await sleep(10);
+  const cC=JSON.parse(dc.window.document.getElementById('exp-texto').value);
+  const cr1=cC.articulos.find(x=>x.id==='r1');
+  ok(cr1&&cr1.foto===r1.foto&&cr1.fm===r1.fm&&JSON.stringify(cC).indexOf('data:image')<0,'la copia lleva la ruta de cada foto (foto y miniatura), no la foto en sí');
+  const fich1=Object.keys(SERVER.files).length;
+  cargarArchivo(dc,cC);await sleep(60);click(dc,'[data-a="rest-si"]');await sleep(500);
+  ok(doc(UC,'articulos','r1').foto===r1.foto&&doc(UC,'articulos','r1').fm===r1.fm&&Object.keys(SERVER.files).length===fich1,'cargarla en la misma cuenta: mismas fotos, sin subir nada');
+  cargarArchivo(d3,cC);await sleep(60);click(d3,'[data-a="rest-si"]');await sleep(500);
+  ok(doc(UB,'articulos','r1')&&doc(UB,'articulos','r1').foto===r1.foto&&doc(UB,'articulos','r1').fm===r1.fm,'cargarla en otra cuenta: las fichas siguen apuntando a las mismas fotos');
+  click(d3,'[data-a="nav"][data-p="menuStock"]');await sleep(5);
+  click(d3,'[data-a="ir"][data-p="articulos"]');await sleep(10);
+  ok([...d3.window.document.querySelectorAll('#app img')].some(i=>i.getAttribute('src')===PREF+r1.fm),'y se ven (miniatura)');
+
+  seccion('Histórico: la búsqueda también carga las fotos de forma diferida');
+  await aInicio(dc);
+  click(dc,'[data-a="nav"][data-p="menuVentas"]');await sleep(5);
+  click(dc,'[data-a="ir"][data-p="historico"]');await sleep(10);
+  set(dc,'f-hBuscar','antigua');await sleep(5);
+  const himgs=[...dc.window.document.querySelectorAll('#hist-lista img')];
+  ok(himgs.length>=1&&himgs.every(i=>i.getAttribute('loading')==='lazy')&&himgs.every(i=>i.getAttribute('src').indexOf('data:')!==0),'búsqueda en el Histórico: fotos diferidas y desde Storage');
+
+  seccion('Sugerencias');
+  const G1={},G2={};const sgA=abrir(G1),sgB=abrir(G2);await sleep(60);
+  await entrar(sgB,'b@x.com');
+  click(sgB,'[data-a="ir"][data-p="sugerencias"]');await sleep(20);
+  ok(/Tus sugerencias/.test(txt(sgB))&&/Todavía no has enviado ninguna/.test(txt(sgB)),'cualquier cuenta tiene su apartado, vacío al principio');
+  click(sgB,'[data-a="sug-enviar"]');await sleep(10);
+  ok(/Escribe qué te gustaría cambiar/.test(txt(sgB))&&SERVER.sug.length===0,'vacía: no se envía');
+  click(sgB,'[data-a="sug-sobre"][data-v="web"]');
+  set(sgB,'f-sugTexto','Fotos <img src=x onerror=alert(1)> más grandes');
+  SERVER.caido=true;click(sgB,'[data-a="sug-enviar"]');await sleep(20);SERVER.caido=false;
+  ok(/No se ha podido enviar/.test(txt(sgB))&&/más grandes/.test(sgB.window.document.getElementById('f-sugTexto').value),'sin conexión: avisa y no se pierde el texto');
+  click(sgB,'[data-a="sug-enviar"]');click(sgB,'[data-a="sug-enviar"][disabled], [data-a="sug-sobre"]');await sleep(40);
+  ok(SERVER.sug.length===1&&SERVER.sug[0].sobre==='web'&&/Sugerencia enviada/.test(txt(sgB)),'se envía una sola vez, para la web');
+  ok(sgB.window.document.getElementById('f-sugTexto').value===''&&/Enviada/.test(txt(sgB)),'el cuadro se vacía y sale en su lista');
+  ok(!hay(sgB,'.sug img')&&!hay(sgB,'[data-a="sug-estado"]'),'el texto va escapado y quien no administra no puede marcarla');
+  SERVER.sugLimite=true;set(sgB,'f-sugTexto','otra más');click(sgB,'[data-a="sug-enviar"]');await sleep(20);SERVER.sugLimite=false;
+  ok(/muchas sugerencias hoy/.test(txt(sgB)),'límite diario: lo explica');
+  await entrar(sgA,'a@x.com');await sleep(20);
+  ok(/1 cambio por hacer/.test(txt(sgA)),'quien administra ve en Inicio cuántos cambios hay por hacer');
+  click(sgA,'[data-a="ir"][data-p="sugerencias"]');await sleep(20);
+  ok(/Sugerencias recibidas/.test(txt(sgA))&&/b@x.com/.test(txt(sgA)),'y quién ha pedido cada uno');
+  click(sgA,'[data-a="sug-estado"]');await sleep(20);
+  ok(SERVER.sug[0].estado==='hecha'&&/No hay cambios por hacer/.test(txt(sgA)),'marca como hecha');
+  click(sgA,'[data-a="sug-filtro"][data-v="hecha"]');await sleep(5);
+  ok(/más grandes/.test(txt(sgA)),'y queda en Hechas');
+
+  seccion('Sugerencias: capturas, dibujo y audio');
+  await aInicio(sgB);click(sgB,'[data-a="ir"][data-p="sugerencias"]');await sleep(20);
+  const W=sgB.window,D2=W.document;
+  const elegir=n=>{const i=D2.getElementById('sug-foto');Object.defineProperty(i,'files',{value:Array.from({length:n},()=>new W.File(['x'],'c.png',{type:'image/png'})),configurable:true});i.dispatchEvent(new W.Event('change',{bubbles:true}));};
+  elegir(1);await sleep(40);
+  ok(hay(sgB,'.capa canvas'),'al añadir una captura se abre para pintar');
+  const ev=(t,x,y)=>{const e=new W.MouseEvent(t,{bubbles:true,clientX:x,clientY:y,button:0});e.pointerId=1;D2.querySelector('.capa canvas').dispatchEvent(e);};
+  ok(D2.querySelector('[data-b="deshacer"]').disabled,'sin trazos no hay nada que deshacer');
+  ev('pointerdown',5,5);ev('pointermove',20,20);ev('pointerup',20,20);
+  ok(G2.lineas>0&&!D2.querySelector('[data-b="deshacer"]').disabled,'se pinta con el dedo');
+  click(sgB,'[data-b="deshacer"]');ok(D2.querySelector('[data-b="deshacer"]').disabled,'y se puede deshacer');
+  ev('pointerdown',5,5);ev('pointermove',20,20);ev('pointerup',20,20);
+  click(sgB,'[data-b="listo"]');ok(!hay(sgB,'.capa')&&/1 de 4/.test(txt(sgB)),'Listo guarda la captura pintada');
+  elegir(5);await sleep(60);
+  ok(/4 de 4/.test(txt(sgB))&&/Como mucho 4/.test(txt(sgB))&&!hay(sgB,'#sug-foto'),'como mucho 4 capturas');
+  click(sgB,'[data-a="sug-foto-quitar"][data-i="3"]');ok(/3 de 4/.test(txt(sgB)),'se puede quitar una');
+  click(sgB,'[data-a="sug-enviar"]');await sleep(20);ok(/graba un audio/.test(txt(sgB)),'solo capturas, sin explicar nada: pide texto o audio');
+  G2.sinMicro=true;click(sgB,'[data-a="sug-grabar"]');await sleep(10);ok(/no tiene permiso para usar el micrófono/.test(txt(sgB)),'sin permiso de micrófono: lo explica');G2.sinMicro=false;
+  click(sgB,'[data-a="sug-grabar"]');await sleep(700);
+  ok(hay(sgB,'[data-a="sug-parar"]')&&D2.querySelector('[data-a="sug-enviar"]').disabled,'mientras graba no se puede enviar');
+  click(sgB,'[data-a="sug-parar"]');await sleep(20);
+  ok(hay(sgB,'.sug-voz audio')&&G2.microCerrado===1,'el audio se puede escuchar y el micrófono se apaga');
+  SERVER.sugLimite=true;const nArch=Object.keys(SERVER.files).length;click(sgB,'[data-a="sug-enviar"]');await sleep(60);SERVER.sugLimite=false;
+  ok(Object.keys(SERVER.files).length===nArch+4&&/3 de 4/.test(txt(sgB))&&hay(sgB,'.sug-voz audio'),'si falla el envío, no se pierde nada');
+  click(sgB,'[data-a="sug-enviar"]');await sleep(60);
+  const su=SERVER.sug[SERVER.sug.length-1];
+  ok(Object.keys(SERVER.files).length===nArch+4&&su.texto===''&&su.fotos.length===3&&/\.webm$/.test(su.audio)&&su.fotos.every(f=>f.startsWith(UB+'/')),'al reintentar se envía sin volver a subir los archivos');
+  ok(/0 de 4/.test(txt(sgB))&&D2.querySelectorAll('.sug .sug-ver').length===3&&hay(sgB,'.sug audio'),'el formulario se vacía y la sugerencia sale con sus capturas y su audio');
+  click(sgB,'.sug .sug-ver');ok(/firmada/.test(D2.querySelector('.capa img').src),'se ve en grande');click(sgB,'.capa button');ok(!hay(sgB,'.capa'),'y se cierra');
+  click(sgB,'[data-a="sug-grabar"]');await sleep(20);click(sgB,'[data-a="nav"][data-p="menuStock"]');await sleep(20);
+  ok(G2.microCerrado===2&&/1.1 Stock/.test(txt(sgB)),'salir mientras graba apaga el micrófono');
+
   seccion('Cerrar sesión');
   click(d,'[data-a="salir"]');await sleep(30);
   ok(SERVER.log.some(x=>x[0]==='signOut'&&x[1]==='local'),'cierra la sesión solo en este dispositivo');
@@ -498,7 +678,7 @@ const COPIA2={version:2,fecha:Date.now(),cats:['Beanies'],articulos:[{id:'old1',
   ok(!A1.session,'la sesión guardada desaparece');
   ok(A2.session&&!A2.recargas,'el otro dispositivo sigue dentro');
 
-  const errs=[d,dn,dr,dr2,dr3,dr4,d2,d3,d4,dv,ds].reduce((a,x)=>a.concat(x.errs),[]);
+  const errs=[sgA,sgB,d,dn,dr,dr2,dr3,dr4,d2,d3,d4,dv,ds,dc].reduce((a,x)=>a.concat(x.errs),[]);
   ok(errs.length===0,'sin errores de JavaScript'+(errs.length?': '+errs.join(' | '):''));
   console.log(fallos?('\n'+fallos+' de '+total+' FALLAN'):('\nTODO OK ('+total+' comprobaciones)'));
   process.exit(fallos?1:0);
